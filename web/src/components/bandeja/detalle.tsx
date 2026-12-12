@@ -1,6 +1,7 @@
 "use client";
 
 import { COLOR_ETAPA } from "@/lib/etapas";
+import { ubicacion } from "@/lib/ubicacion";
 import { useState } from "react";
 import {
   ArrowLeft,
@@ -78,7 +79,11 @@ export function Detalle() {
           <Cuadro titulo="Datos del proceso">
             <FilaC k="Jurisdicción">{p.jurisdiccion}</FilaC>
             <FilaC k="Clase">{p.reserva ? "Reservado" : p.clase}</FilaC>
-            <FilaC k="Ciudad">{p.ciudad}</FilaC>
+            <FilaC k="Municipio / Sede">
+              {ubicacion(p).municipio} <span className="text-muted-foreground">· {ubicacion(p).departamento}</span>
+            </FilaC>
+            <FilaC k="Circuito">{ubicacion(p).circuito}</FilaC>
+            <FilaC k="Distrito">{ubicacion(p).distrito}</FilaC>
             <FilaC k="Novedades desde">{p.fuente}</FilaC>
           </Cuadro>
           <Cuadro titulo="Despacho y representación">

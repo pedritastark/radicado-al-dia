@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowUpDown, CheckCheck, Plus } from "lucide-react";
+import { ArrowUpDown, CheckCheck, ChevronDown, Layers, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -32,6 +32,7 @@ import {
   type Proceso,
 } from "@/lib/data";
 import { COLOR_ETAPA } from "@/lib/etapas";
+import { CAMPOS_UBICACION, ubicacion, type CampoUbicacion } from "@/lib/ubicacion";
 import { Calendario, claveDia } from "./calendario";
 import { IndicadorAcceso, useBandeja, type Seleccion } from "./estado";
 
@@ -144,17 +145,85 @@ export function ListaNovedades() {
   );
 }
 
+type Agrupar = "vencimiento" | CampoUbicacion;
+const AGRUPAR: Record<Agrupar, string> = { vencimiento: "Urgencia del acceso", ...CAMPOS_UBICACION };
+const compararAcceso = (a: Proceso, b: Proceso) =>
+  ORDEN_ACCESO[a.acceso.estado] - ORDEN_ACCESO[b.acceso.estado] || (a.acceso.vence ?? "").localeCompare(b.acceso.vence ?? "");
+
 export function ListaExpedientes() {
   const { busqueda, procesos, solicitudesAcceso } = useBandeja();
   const [filtro, setFiltro] = useState("todos");
+  const [agrupar, setAgrupar] = useState<Agrupar>("vencimiento");
+  const [cerrados, setCerrados] = useState<Set<string>>(new Set());
   const items = procesos
     .filter((p) => coincide(p, busqueda))
     .filter((p) => filtro === "todos" || p.acceso.estado === filtro)
-    .sort((a, b) => ORDEN_ACCESO[a.acceso.estado] - ORDEN_ACCESO[b.acceso.estado] || (a.acceso.vence ?? "").localeCompare(b.acceso.vence ?? ""));
+    .sort(compararAcceso);
   const cuenta = (e: string) => procesos.filter((p) => p.acceso.estado === e).length;
+
+  // Grupos en orden alfabético; dentro de cada grupo, lo más urgente primero. "No aplica" va al final.
+  const grupos: [string, Proceso[]][] =
+    agrupar === "vencimiento"
+      ? [["", items]]
+      : [...Map.groupBy(items, (p) => ubicacion(p)[agrupar])].sort(([a], [b]) =>
+          a.startsWith("No aplica") !== b.startsWith("No aplica") ? (a.startsWith("No aplica") ? 1 : -1) : a.localeCompare(b, "es"),
+        );
+
+  const fila = (p: Proceso) => {
+    const u = ubicacion(p);
+    return (
+      <Fila
+        key={p.id}
+        sel={{ tipo: "proceso", id: p.id }}
+        titulo={p.despacho}
+        linea2={
+          solicitudesAcceso[p.id] ? (
+            <span className="text-muted-foreground">Nuevo acceso solicitado · esperando al despacho</span>
+          ) : (
+            <IndicadorAcceso estado={p.acceso.estado}>{textoAcceso(p)}</IndicadorAcceso>
+          )
+        }
+        linea3={
+          <>
+            <Radicado r={p.radicado} /> ·{" "}
+            {agrupar === "vencimiento" ? (p.reserva ? "Reservado" : p.clase) : agrupar === "departamento" ? u.municipio : u.departamento}
+          </>
+        }
+      />
+    );
+  };
+
   return (
     <>
-      <Encabezado titulo="Expedientes" detalle="Enlaces compartidos a tu correo inscrito" />
+      <Encabezado titulo="Expedientes" detalle="Enlaces compartidos a tu correo inscrito">
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            className="flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            title={`Organizar por: ${AGRUPAR[agrupar]}`}
+          >
+            <Layers className="size-3.5" /> {agrupar === "vencimiento" ? "Organizar" : AGRUPAR[agrupar]}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-60">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Organizar por</DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={agrupar}
+                onValueChange={(v) => {
+                  setAgrupar(v as Agrupar);
+                  setCerrados(new Set());
+                }}
+              >
+                {Object.entries(AGRUPAR).map(([k, v]) => (
+                  <DropdownMenuRadioItem key={k} value={k} closeOnClick>
+                    {v}
+                    {k !== "vencimiento" && <span className="ml-auto text-xs text-muted-foreground">A–Z</span>}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </Encabezado>
       <div className="border-b px-4 pt-2">
         <Tabs value={filtro} onValueChange={(v) => setFiltro(String(v))}>
           <TabsList variant="line" className="h-9 w-full justify-start gap-4 p-0">
@@ -166,25 +235,32 @@ export function ListaExpedientes() {
         </Tabs>
       </div>
       {items.length === 0 && <Vacio texto="No hay expedientes en esta vista." />}
-      {items.map((p) => (
-        <Fila
-          key={p.id}
-          sel={{ tipo: "proceso", id: p.id }}
-          titulo={p.despacho}
-          linea2={
-            solicitudesAcceso[p.id] ? (
-              <span className="text-muted-foreground">Nuevo acceso solicitado · esperando al despacho</span>
-            ) : (
-              <IndicadorAcceso estado={p.acceso.estado}>{textoAcceso(p)}</IndicadorAcceso>
-            )
-          }
-          linea3={
-            <>
-              <Radicado r={p.radicado} /> · {p.reserva ? "Reservado" : p.clase}
-            </>
-          }
-        />
-      ))}
+      {agrupar === "vencimiento"
+        ? items.map(fila)
+        : grupos.map(([g, lista]) => {
+            const cerrado = cerrados.has(g);
+            return (
+              <section key={g}>
+                <button
+                  onClick={() =>
+                    setCerrados((prev) => {
+                      const n = new Set(prev);
+                      if (n.has(g)) n.delete(g);
+                      else n.add(g);
+                      return n;
+                    })
+                  }
+                  aria-expanded={!cerrado}
+                  className="sticky top-0 z-10 flex w-full items-center gap-1.5 border-b bg-muted/80 px-3 py-1.5 text-left text-xs font-semibold backdrop-blur hover:bg-muted"
+                >
+                  <ChevronDown className={`size-3.5 text-muted-foreground transition-transform ${cerrado ? "-rotate-90" : ""}`} />
+                  <span className="truncate">{g}</span>
+                  <span className="font-normal text-muted-foreground">· {lista.length}</span>
+                </button>
+                {!cerrado && lista.map(fila)}
+              </section>
+            );
+          })}
     </>
   );
 }
@@ -242,7 +318,7 @@ export function ListaSolicitudes() {
             <DropdownMenuLabel>Ordenar por</DropdownMenuLabel>
             <DropdownMenuRadioGroup value={orden} onValueChange={(v) => setOrden(v as Orden)}>
               {Object.entries(ORDENES).map(([k, v]) => (
-                <DropdownMenuRadioItem key={k} value={k}>
+                <DropdownMenuRadioItem key={k} value={k} closeOnClick>
                   {v}
                 </DropdownMenuRadioItem>
               ))}
