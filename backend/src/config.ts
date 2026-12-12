@@ -1,0 +1,68 @@
+import 'dotenv/config';
+
+export type ModoDatos = 'fixtures' | 'vivo';
+
+export const config = {
+  port: Number(process.env.PORT ?? 3001),
+  frontendOrigin: (process.env.FRONTEND_ORIGIN ?? 'http://localhost:3000').split(',').map((x) => x.trim()),
+  dbPath: process.env.DB_PATH ?? './data/app.db',
+  modoDatos: (process.env.MODO_DATOS ?? 'fixtures') as ModoDatos,
+  carpetaFixtures: './data/fixtures',
+
+  croma: {
+    baseUrl: process.env.CROMA_BASE_URL || 'https://api.croma.run',
+    apiKey: (process.env.CROMA_API_KEY ?? '').trim(),
+    tamanoLote: 50,
+    reintentos: 3,
+    esperaReintentoMs: 20_000,
+  },
+
+  // API pública de la CPNU, según el manual técnico de Shelly.
+  // Según ese manual, la CPNU bloquea ráfagas y puede exigir IP colombiana.
+  cpnuDirecta: {
+    activa: process.env.CPNU_DIRECTA !== 'false',
+    baseUrl: 'https://consultaprocesos.ramajudicial.gov.co:448/api/v2',
+    pausaMs: 3_000,
+    esperaErrorMs: 20_000,
+    esperaMaximaMs: 20_000, // cuando funciona responde en menos de 1 s
+    reintentos: 4,
+    maxPaginas: 5,
+    diasConDocumentos: 15,
+  },
+
+  // Página pública, sin API: consultas programadas y con pausa, nunca masivas.
+  publicaciones: {
+    portal: 'https://publicacionesprocesales.ramajudicial.gov.co/web/publicaciones-procesales/inicio',
+    pausaMs: 1_500,
+    esperaMaximaMs: 45_000,
+    diasAtras: 15,
+    maxPaginas: 10,
+  },
+
+  mockCe: {
+    baseUrl: process.env.MOCK_CE_URL ?? '',
+  },
+
+  correo: {
+    carpeta: process.env.CARPETA_CORREOS ?? './data/fixtures/correos',
+    // Dominios oficiales según la alerta de correos fraudulentos del Consejo Superior de la Judicatura.
+    dominiosOficiales: [
+      'cendoj.ramajudicial.gov.co',
+      'deaj.ramajudicial.gov.co',
+      'consejodeestado.gov.co',
+      'notificacionesrj.gov.co',
+    ],
+    remitenteSiugj: 'notificaciones1siugj@deaj.ramajudicial.gov.co',
+  },
+
+  accesos: {
+    diasAviso: Number(process.env.DIAS_AVISO_ACCESO ?? 3),
+  },
+
+  programacion: {
+    zona: 'America/Bogota',
+    // Corrida completa y dos reintentos, de lunes a viernes.
+    corridas: ['30 8 * * 1-5', '45 10 * * 1-5', '45 13 * * 1-5'],
+    candadoMinutos: 50,
+  },
+} as const;

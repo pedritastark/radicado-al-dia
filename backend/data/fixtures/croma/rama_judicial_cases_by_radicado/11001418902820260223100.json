@@ -1,0 +1,40 @@
+{
+  "found": true,
+  "registration_number": "11001418902820260223100",
+  "cases": [
+    {
+      "id": 247782180,
+      "registration_number": "11001418902820260223100",
+      "court": "JUZGADO 028 DE PEQUEÑAS CAUSAS Y COMPETENCIA MÚLTIPLE DE BOGOTÁ",
+      "court_code": "110014189028",
+      "proceeding_class": "Tutelas",
+      "is_private": false,
+      "last_action_date": "2026-12-07"
+    }
+  ],
+  "primary_case": {
+    "id": 247782180
+  },
+  "actions": [
+    {
+      "id": 2920001120,
+      "sequence": 2,
+      "action_date": "2026-12-07",
+      "action_type": "Remite Tutela Corte Constitucional",
+      "note": "Envio Expediente Para Su Eventual Revision",
+      "start_date": null,
+      "end_date": null,
+      "has_documents": false
+    },
+    {
+      "id": 2916231790,
+      "sequence": 1,
+      "action_date": "2026-11-25",
+      "action_type": " Radicación de Proceso",
+      "note": "Actuación de Radicación de Proceso",
+      "start_date": "2026-11-25",
+      "end_date": "2026-11-25",
+      "has_documents": false
+    }
+  ]
+}

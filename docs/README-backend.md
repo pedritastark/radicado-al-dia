@@ -4,17 +4,26 @@ Reto "Mis procesos al día", GovTech Hackathon 2026 (Rama Judicial y Consejo de 
 
 Este documento explica:
 
-- qué existe hoy en el frontend;
-- qué datos espera cada pantalla;
-- qué tiene que construir el backend para que todo encaje sin tocar la interfaz.
+- cómo correr el frontend y el backend;
+- el contrato de datos entre los dos (secciones 3 y 4);
+- qué da cada fuente externa y qué falta.
 
-> **Estado actual:** el frontend está completo y corre **solo con datos simulados**. Todo sale de `web/src/lib/data.ts`. El trabajo del backend es **reemplazar ese archivo por una API** que devuelva exactamente las mismas formas de datos.
+> **Estado actual:** el frontend está conectado a la API de `backend/`. Si cambia el contrato, se actualizan `web/src/lib/data.ts` y este documento en el mismo PR.
 
 ---
 
-## 1. Cómo correr el frontend
+## 1. Cómo correr el proyecto
+
+El front necesita el backend encendido. Con `MODO_DATOS=fixtures` (el valor de `.env.example`) el backend usa datos de prueba y no sale a internet.
 
 ```bash
+# Terminal 1
+cd backend
+npm install
+cp .env.example .env
+npm run dev        # http://localhost:3001
+
+# Terminal 2
 cd web
 npm install
 npm run dev        # http://localhost:3000
@@ -33,7 +42,7 @@ npx eslint src     # lint
 
 | Ruta | Qué es |
 |---|---|
-| `/` | Login: correo inscrito → token del SGDE → pantalla "Preparando tu bandeja" |
+| `/` | Login con el correo inscrito. Con datos de prueba: `abogada.demo@ejemplo.co` |
 | `/bandeja` | La aplicación (una sola página con carpetas en el sidebar) |
 
 **Archivos clave:**
@@ -41,7 +50,9 @@ npx eslint src     # lint
 ```
 web/src/
 ├─ lib/
-│  ├─ data.ts        ← TODOS los datos simulados y los tipos. Es lo que se reemplaza.
+│  ├─ api.ts         ← llamadas al backend y sesión
+│  ├─ data.ts        ← tipos del contrato y utilidades de formato
+│  ├─ ubicacion.ts   ← departamento, municipio, circuito y distrito a partir del radicado
 │  ├─ etapas.ts      ← colores del flujo de solicitudes
 │  └─ fuentes.ts     ← tipografía de la marca
 ├─ app/
@@ -49,7 +60,7 @@ web/src/
 │  └─ bandeja/       ← monta <Bandeja/>
 └─ components/bandeja/
    ├─ bandeja.tsx    ← estructura general, header, sidebar, estado global (contexto)
-   ├─ estado.tsx     ← tipo del contexto (BandejaCtx): acciones que el back debe respaldar
+   ├─ estado.tsx     ← tipo del contexto (BandejaCtx): datos y acciones
    ├─ resumen.tsx    ← dashboard
    ├─ novedades.tsx  ← bandeja de novedades tipo correo
    ├─ listas.tsx     ← Expedientes, Solicitudes, Agenda, Procesos
@@ -66,7 +77,7 @@ Estas reglas son obligatorias y el jurado las evalúa:
 
 1. **Solo metadatos.** Se guardan radicado, despacho, enlace, fechas y estado. **Nunca** se copia ni se guarda el contenido de los expedientes ni de los PDF. Un documento se *localiza* y se *enlaza*.
 2. **Cada novedad lleva su fuente oficial y su fecha oficial**, con una URL a la fuente.
-3. **Reserva.** Los procesos de familia, de menores y similares se marcan con `reserva: true`. Para ellos **no se envían** partes ni clase de proceso: solo despacho, radicado y estado del acceso. Se cumple la Ley 1581 de 2012.
+3. **Reserva.** Los procesos de familia, de menores y similares se marcan con `reserva: true`. Para ellos no se envía la clase de proceso: solo despacho, radicado y estado del acceso. Se cumple la Ley 1581 de 2012.
 4. **Cada usuario ve solo** sus procesos y los expedientes compartidos a **su** correo.
 5. **No se conceden ni se evaden permisos.** El acceso lo otorga el despacho; nosotros solo organizamos enlaces y estados.
 6. **No** se calculan términos, **no** se recomienda estrategia y **no** se presentan recursos. Los resúmenes de IA describen hechos y nunca valoran jurídicamente.
@@ -78,60 +89,62 @@ Estas reglas son obligatorias y el jurado las evalúa:
 
 ## 3. Modelo de datos (el contrato)
 
-Los tipos están en `web/src/lib/data.ts`. **El JSON de la API debe tener estas mismas formas.** Las fechas van siempre en **ISO 8601 con zona** (`2026-12-11T16:20:00-05:00`). El front formatea todo en `America/Bogota`.
+Los tipos están en `web/src/lib/data.ts` y la API devuelve exactamente esas formas. Las traducciones del backend están en `backend/src/domain/bandeja.ts` y `backend/src/servicios/bandeja.ts`. Las fechas van en **ISO 8601 con zona** y el front formatea todo en `America/Bogota`.
 
 ### 3.1 Enumeraciones
 
 ```ts
-type Fuente        = "CPNU" | "SAMAI" | "Publicaciones Procesales" | "Correo inscrito";
-type Jurisdiccion  = "Contencioso administrativo" | "Civil" | "Laboral" | "Familia";
-type EstadoAcceso  = "vigente" | "por_vencer" | "vencido" | "sin_acceso";
+type Fuente        = "CPNU" | "SAMAI" | "Publicaciones Procesales" | "Correo inscrito"
+                   | "Consejo de Estado (simulado)";
+type Jurisdiccion  = "Contencioso administrativo" | "Civil" | "Laboral" | "Familia" | "Penal" | "Otra";
+type EstadoAcceso  = "vigente" | "sin_vencimiento" | "por_vencer" | "vencido" | "sin_acceso";
 type TipoNovedad   = "Auto" | "Estado" | "Actuación" | "Providencia" | "Oficio"
                    | "Memorial" | "Expediente compartido" | "Citación";
 const ETAPAS       = ["Radicada", "Recibida", "Incorporada", "En revisión", "Tramitada"]; // índice 0..4
 ```
 
-> Si una fuente devuelve un tipo de actuación que no está en `TipoNovedad`, **mapéalo** al más cercano. Si no encaja en ninguno, usa `"Actuación"`. El front colorea y filtra por estos valores exactos.
+- Lo que llega de la API simulada del reto se rotula `"Consejo de Estado (simulado)"`, para no presentarlo como dato real. El front la trata igual que a SAMAI (etapas de memoriales y acceso por la ventanilla).
+- Un tipo de actuación que no encaja en `TipoNovedad` llega como `"Actuación"`. El texto original va en `titulo`.
 
 ### 3.2 `Proceso`
 
 ```ts
 interface Proceso {
-  id: string;
+  id: string;                // el mismo radicado
   radicado: string;          // 23 dígitos, sin guiones ni espacios
-  despacho: string;          // nombre legible del juzgado o tribunal
-  correoDespacho: string;    // a dónde se pide un nuevo acceso
-  ciudad: string;
+  despacho: string;          // "Despacho por confirmar" si ninguna fuente lo ha dado
+  correoDespacho: string;    // "" si el directorio de la Rama no lo trae
+  ciudad: string;            // "" si no se conoce
   jurisdiccion: Jurisdiccion;
-  clase: string;             // p. ej. "Nulidad y restablecimiento del derecho"
-  demandante: string;        // NO enviar si reserva = true
-  demandado: string;         // NO enviar si reserva = true
+  clase: string;             // "" si no se conoce; "Proceso con reserva" si reserva = true
   reserva?: boolean;
-  fuente: Fuente;            // fuente principal del proceso
+  fuente: Fuente;            // SAMAI en lo contencioso administrativo; CPNU en lo demás
+  canalAcceso?: "correo" | "samai" | "siugj";   // dónde se pide un nuevo acceso
   acceso: {
     estado: EstadoAcceso;
-    vence?: string;          // ISO: fecha de vencimiento del enlace del SGDE
+    vence?: string;          // ISO, final del día
     compartido?: string;     // ISO: fecha del correo del despacho que trajo el enlace
+    enlace?: string;         // enlace del expediente que llegó en ese correo
   };
+  solicitudAcceso: string | null;  // cuándo confirmó el abogado que pidió un nuevo acceso
 }
 ```
 
-**Cómo calcular `acceso.estado`.** Lo calcula el back, y el front solo lo muestra.
+**No se envían demandante ni demandado**: traen nombres de personas y el reto solo permite metadatos.
+
+**`acceso.estado`** lo calcula el back con la fecha de vencimiento del correo. No se intenta abrir el enlace.
 
 | Estado | Condición |
 |---|---|
-| `sin_acceso` | No hay enlace compartido al correo para ese radicado |
-| `vencido` | `vence` < ahora, o el enlace respondió vencido o sin permiso al intentar abrirlo |
-| `por_vencer` | Vence en **3 días o menos**. Para la alerta temprana, este es el criterio que usa el front |
+| `sin_acceso` | No ha llegado un enlace a ese correo para ese radicado |
+| `sin_vencimiento` | Hay enlace, pero el correo no dice cuándo vence |
+| `vencido` | Ya pasó la fecha |
+| `por_vencer` | Vence en **3 días o menos** (`DIAS_AVISO_ACCESO` en `backend/.env`) |
 | `vigente` | Todo lo demás |
 
-**De dónde sale cada campo:**
+`solicitudAcceso` vuelve a `null` cuando llega un enlace posterior al pedido.
 
-| Campo | Fuente real |
-|---|---|
-| `radicado`, `despacho`, `ciudad`, `clase`, partes | CPNU `Procesos/Consulta/NumeroRadicacion` y `Proceso/Detalle/{idProceso}` (`esPrivado` → `reserva`). En lo contencioso, la API simulada del Consejo de Estado |
-| `acceso.compartido`, `acceso.vence`, enlace | **El correo del despacho** que llega al buzón inscrito (enlace del SGDE + clave temporal + vencimiento). Ninguna API pública da el vencimiento: hay que sacarlo del correo |
-| `correoDespacho` | Directorio de la Rama o el remitente del correo del despacho |
+**Reserva.** Con `reserva: true` no van clase, tipo de actuación, documentos ni solicitudes. Familia va **siempre** con reserva, aunque la fuente no la marque.
 
 ### 3.3 `Novedad`
 
@@ -140,46 +153,31 @@ interface Novedad {
   id: string;
   procesoId: string;
   tipo: TipoNovedad;
-  titulo: string;            // texto corto de la actuación (se usa poco en la UI)
-  resumen: string;           // REGISTRO OFICIAL: anotación textual de la fuente, sin interpretar
-  fecha: string;             // ISO: FECHA OFICIAL de la actuación
+  titulo: string;            // tipo de actuación tal como lo registró la fuente: "Auto fija fecha audiencia"
+  resumen: string;           // igual a titulo
+  fecha: string;             // ISO: FECHA OFICIAL de la actuación. Sin hora real: llega como 00:00
   fuente: Fuente;
-  url: string;               // enlace a la fuente oficial
-  leida: boolean;            // estado de lectura del usuario
-  tambienEn?: Fuente[];      // la misma actuación vista en otras fuentes (se deduplica)
+  url: string;               // enlace a la fuente oficial; "" si la fuente no lo da
+  leida: boolean;
+  archivada: boolean;        // el abogado la dio por revisada y la quitó de la lista
+  tambienEn?: Fuente[];      // la misma actuación vista en otras fuentes
   documento?: {
-    nombre: string;          // p. ej. "Auto_admite_2025-00312.pdf"
-    estado: "guardado" | "enlace" | "pendiente";
-    origen: string;          // dónde está: "CPNU (documento adjunto)", "Expediente SGDE"...
+    nombre: string;          // siempre "Documento de la actuación"
+    estado: "enlace";
+    origen: Fuente;
+    url: string;             // al PDF público si se conoce; si no, a la página de la fuente
+    enlaces: string[];       // todos los PDF de la actuación; puede venir vacío
   };
-  resumenIA?: string;        // 1 frase, informativo, SIN valoración jurídica
+  terminoRegistrado?: { inicio: string; fin: string; nota: string };
 }
 ```
 
-**Qué muestra el front y por qué importa:**
-
-- **En la lista** solo se muestran datos **seguros**: radicado, despacho, tipo, fuente y hora. No se muestra el `titulo`, porque podría estar mal interpretado.
-- **En el detalle**, `resumen` aparece como "Qué dice la fuente", es decir, la **anotación textual**. `resumenIA` va aparte, marcado como automático. No los mezcles.
-
-**Mapeo desde la CPNU** (`Proceso/Actuaciones/{idProceso}`):
-
-| CPNU | Novedad |
-|---|---|
-| `idRegActuacion` | parte del `id`; sirve también para deduplicar y para comparar contra lo ya guardado |
-| `actuacion` | `tipo`, mapeado a `TipoNovedad`, y `titulo` |
-| `anotacion` | `resumen` (registro oficial) |
-| `fechaActuacion` | `fecha` |
-| `conDocumentos` + `Proceso/DocumentosActuacion/{idRegActuacion}` | `documento` (nombre y ubicación; **no** se guarda el contenido) |
-
-**Deduplicación.** Si la misma actuación aparece en la CPNU y en Publicaciones o SAMAI (mismo proceso, misma fecha y mismo auto), se manda **un solo registro**: la fuente principal en `fuente` y las demás en `tambienEn`.
-
-**`documento.estado`:**
-
-| Estado | Significado |
-|---|---|
-| `guardado` | Se localizó el archivo en la CPNU o el SGDE; lo abrimos en la fuente |
-| `enlace` | Tiene URL pública directa (Publicaciones Procesales) |
-| `pendiente` | No apareció en ninguna fuente. El front muestra "leer el auto del <fecha>" |
+- **La anotación de la fuente no se guarda ni se envía.** Trae nombres, cédulas y correos. Tampoco hay `resumenIA`.
+- **`fecha` no tiene hora.** No la muestres: sería una hora falsa.
+- **`documento.nombre`** es genérico porque los nombres de archivo suelen traer nombres de personas.
+- **`terminoRegistrado`** son las fechas que escribió el despacho en la CPNU. Si se muestran, van tal cual y con su nota; la app no calcula términos. Hoy la interfaz no las muestra.
+- **La primera vez** que se revisa un proceso, lo anterior a los últimos 7 días llega con `leida: true`, para no marcar todo el historial como nuevo.
+- **Deduplicación.** Dos registros se unen si son del mismo proceso, la misma fecha y las mismas palabras en el tipo de actuación. Ante la duda quedan separados, para no esconder una novedad.
 
 ### 3.4 `Solicitud` (memoriales y solicitudes)
 
@@ -187,16 +185,17 @@ interface Novedad {
 interface Solicitud {
   id: string;
   procesoId: string;
-  asunto: string;            // "Alegatos de conclusión"
-  etapa: number;             // 0..4 → ETAPAS
-  historial: string[];       // ISO de cada etapa alcanzada; historial[i] = fecha en que llegó a ETAPAS[i]
-  canal: string;             // "Ventanilla virtual SAMAI" | "Correo del despacho"...
+  asunto: string;                  // "Solicitud 3498935" o "Memorial": el asunto real no se guarda
+  etapa: number;                   // 0..4 → ETAPAS
+  historial: (string | null)[];    // historial[i] = fecha en que llegó a ETAPAS[i]
+  canal: Fuente;                   // fuente que la registró
+  inferida: boolean;               // la etapa se dedujo de otra actuación, no la informó la fuente
 }
 ```
 
-**Las etapas no salen de la CPNU.** Hay que tomarlas de la **API simulada del Consejo de Estado** (recurso "solicitudes"). Como respaldo, se pueden inferir de actuaciones de la CPNU del tipo "memorial recibido", "al despacho", etc.
-
-El front deriva de `historial` dos cosas: la "fecha del último movimiento" y "sin movimiento hace N días".
+- **`historial` puede traer `null`** en cualquier posición menos la última, si la fuente no registró esa etapa. Usa `primeraFecha(s)` y `ultimaFecha(s)` de `data.ts`, nunca `historial[0]` ni `historial.at(-1)`.
+- Las etapas solo se conocen en los procesos de SAMAI y del Consejo de Estado: `tieneEtapas(proceso)`.
+- En SAMAI aparecen los memoriales de **todas las partes**. Solo se puede decir "lo radicaste tú" cuando `canal` es `"Correo inscrito"` (llegó el acuse).
 
 ### 3.5 `Audiencia`
 
@@ -204,113 +203,95 @@ El front deriva de `historial` dos cosas: la "fecha del último movimiento" y "s
 interface Audiencia {
   id: string;
   procesoId: string;
-  tipo: string;              // "Audiencia inicial (art. 180 CPACA)"
+  tipo: string;
   fecha: string;             // ISO con hora
-  modalidad: "Virtual" | "Presencial";
-  lugar: string;             // enlace de la sala o dirección
-  fuente: Fuente;            // normalmente "Correo inscrito" (citación) o SAMAI
+  modalidad: "Virtual" | "Presencial" | "Sin confirmar";
+  lugar: string;             // enlace de la sala o "Consulte la citación"
+  fuente: Fuente;
 }
 ```
 
-Las audiencias salen de las citaciones que llegan al correo y del portal de audiencias de SAMAI. El front genera el `.ics` por su cuenta.
+Hoy el back envía `"Virtual"` si la citación trae enlace y `"Sin confirmar"` si no. No supone que sea presencial.
 
-### 3.6 Cobertura y corridas del robot (vista "Cobertura")
+### 3.6 Cobertura y corridas (vista "Cobertura")
 
 ```ts
 type Medio       = "cpnu" | "samai" | "pub" | "sgde" | "od" | "tyba" | "j21";
 type EstadoMedio = "ok" | "fallo" | "pend" | "tuyo" | "falta" | "na";
 
 interface ResultadoMedio { estado: EstadoMedio; filas?: string; nota?: string; }
-// COBERTURA: Record<procesoId, Record<Medio, ResultadoMedio>>
+type Cobertura = Record<string /* procesoId */, Record<Medio, ResultadoMedio>>;
 
 interface Corrida {
   id: string;
   inicio: string;            // ISO
-  modo: "Completa" | "Reintento" | "Tarde" | "Manual";
-  duracion: string;          // "6 min 41 s"
-  revisados: number;
+  modo: "Completa" | "Reintento" | "Tarde" | "Manual" | "Ingreso";
+  estado: "corriendo" | "terminada" | "fallida";
+  duracion: string;          // "6 min 41 s"; "" mientras corre
+  revisados: number;         // procesos en que respondieron todas sus fuentes
   total: number;
-  fallos: number;
-  quien: string;             // "Programada" o el nombre del usuario
+  fallos: number;            // consultas que fallaron, no procesos
+  quien: string;             // "Programada", o el nombre o correo del usuario
 }
 ```
 
-Las filas de control siguen la lógica del manual de Shelly: `R+IDS`, `A`, `DOC`, `NO`, `ERR`, `D+P` y `S+F`.
+**Regla clave:** si una fuente no respondió, el estado es `fallo` con la nota "Hoy no se revisó", **nunca** "sin novedades".
 
-**Regla clave:** si un medio no dejó su fila de control, el estado es **"hoy no se revisó"**, **nunca** "sin novedades".
+Un proceso está **cubierto** si `cpnu`, `samai` o `pub` quedó en `ok`. `sgde`, `od`, `tyba` y `j21` van siempre en `na`: la app no entra al expediente ni a esas páginas.
 
-Un proceso está **cubierto** si `cpnu`, `samai`, `pub` o `sgde` quedó en `ok`.
+Las instancias 01 a 06 del radicado aún no se consultan, así que la vista ya no las muestra.
 
 ### 3.7 Usuario y tiempos
 
+| Campo | Qué es |
+|---|---|
+| `usuario` | `{ nombre, correo, tarjeta }`. `nombre` es `""` si no se conoce y `tarjeta` hoy siempre es `null` |
+| `ultimaRevision` | Ingreso anterior del usuario, o `null` si es el primero |
+| `ultimaSincronizacion` | Fin de la última corrida, o `null` si no hay ninguna |
+| `proximaCorrida` | Próxima hora programada (lunes a viernes, 8:30, 10:45 y 1:45) |
+| `actualizando` | Hay una revisión en curso |
+| `aviso` | Texto legal: no reemplaza la notificación judicial |
+
+---
+
+## 4. Endpoints
+
+Todas las rutas, menos el ingreso, piden `Authorization: Bearer <sesion>` y responden `401` si la sesión no es válida. Los errores llegan como `{ error: "texto para mostrar" }`.
+
+| Acción en la UI | Método | Ruta | Cuerpo → respuesta |
+|---|---|---|---|
+| Ingresar | POST | `/api/auth/correo` | `{ correo }` → `{ ok, sesion, usuario }`. Inicia una revisión por detrás si la última tiene más de 30 minutos |
+| Cerrar sesión | POST | `/api/auth/salir` | → `{ ok }`. La sesión deja de servir |
+| Cargar todo | GET | `/api/bandeja` | `{ aviso, usuario, actualizando, ultimaRevision, ultimaSincronizacion, proximaCorrida, procesos[], novedades[], solicitudes[], audiencias[], cobertura, corridas[] }` |
+| Marcar como leída o no leída, "Listo" y "Deshacer" | PATCH | `/api/novedades/:id` | `{ leida?, archivada? }` → `{ ok }` |
+| "Marcar todo leído" | POST | `/api/novedades/leer-todas` | → `{ ok }` |
+| "Solicitar nuevo acceso" / "Pedir renovación" | POST | `/api/procesos/:id/solicitud-acceso` | Sin cuerpo → **borrador** (abajo) |
+| "Ya la envié" / "Ya la pedí" | POST | `/api/procesos/:id/solicitud-acceso` | `{ enviada: true }` → `{ enviada: ISO }` |
+| "Agregar por radicado" | POST | `/api/procesos` | `{ radicado }` → `Proceso`. Se revisa por detrás |
+| "Ejecutar ahora" | POST | `/api/corridas` | `{ modo: "Manual" }` → `Corrida` en curso |
+| Bitácora | POST | `/api/bitacora` | `{ recurso, id }` → `{ ok }`. Solo el tipo de recurso y su id |
+
+**El borrador.** La app **nunca envía el correo** ni pide el acceso: lo hace el abogado.
+
 ```ts
-USUARIO = { nombre, correo, tarjeta }     // correo = el inscrito en el Registro Nacional de Abogados
-ULTIMA_REVISION                           // última vez que el usuario revisó (define qué es "nuevo")
-ULTIMA_SINCRONIZACION                     // última corrida del robot (va en el header)
+type BorradorAcceso =
+  | { canal: "correo"; para: string | null; asunto: string; cuerpo: string }   // para = null: no se encontró el correo
+  | { canal: "ventanilla_samai" | "siugj"; instrucciones: string; url: string };
 ```
 
-> `AHORA` está **fijo** en `2026-12-12 08:05` para que la demo sea reproducible. Con datos reales se reemplaza por `new Date()`.
+**La revisión de fuentes tarda minutos** (casi 2 minutos con 6 procesos) y corre por detrás. El front muestra lo guardado y vuelve a pedir `/api/bandeja` cada 3 segundos mientras `actualizando` sea `true`; si no, cada minuto.
+
+**No hay código del SGDE.** Ese código lo valida el SGDE, no esta app. Tampoco se verifica que el correo esté en el Registro Nacional de Abogados ni que sea de quien ingresa: es un punto pendiente antes de usar datos de abogados reales.
 
 ---
 
-## 4. Endpoints propuestos
+## 5. Cómo está conectado el front
 
-Esta es una propuesta para cubrir la interfaz tal como está hoy. Los nombres se pueden ajustar; **las formas de respuesta, no**.
-
-### Autenticación (pantalla `/`)
-
-| Método | Ruta | Cuerpo / respuesta |
-|---|---|---|
-| POST | `/api/auth/correo` | `{ correo }` → `{ ok }`. Verifica que el correo esté inscrito y dispara o espera el token |
-| POST | `/api/auth/token` | `{ correo, token }` → `{ sesion, usuario: USUARIO }`. Hoy el front solo exige ≥ 6 caracteres |
-
-Después del token, el front muestra una pantalla de carga con cinco pasos:
-
-1. Correo verificado.
-2. Token del SGDE validado.
-3. N enlaces encontrados.
-4. Novedades consultadas.
-5. N procesos organizados.
-
-Si el back puede devolver esos conteos, mejor.
-
-### Lectura (todo el tablero)
-
-| Método | Ruta | Devuelve |
-|---|---|---|
-| GET | `/api/bandeja` | Todo en una sola llamada: `{ usuario, procesos[], novedades[], solicitudes[], audiencias[], cobertura, corridas[], ultimaRevision, ultimaSincronizacion, proximaCorrida }` |
-
-> Recomendación: **un solo endpoint agregado** para el MVP. El front ya tiene todo en memoria y filtra y ordena del lado del cliente. Con 20 a 25 procesos no vale la pena paginar.
-
-### Acciones (las que hoy se simulan en el contexto, `estado.tsx`)
-
-| Acción en la UI | Método | Ruta | Cuerpo |
-|---|---|---|---|
-| Abrir una novedad / "Marcar como leída o no leída" | PATCH | `/api/novedades/:id` | `{ leida: boolean }` |
-| "Marcar todo como leído" | POST | `/api/novedades/leer-todas` | — |
-| ✓ "Listo, ya lo revisé" (la quita de la lista) | PATCH | `/api/novedades/:id` | `{ archivada: true }` (y `false` para **Deshacer**) |
-| "Solicitar nuevo acceso" / "Pedir renovación" | POST | `/api/procesos/:id/solicitud-acceso` | → `{ enviada: ISO }`. Envía el correo prellenado al `correoDespacho` **desde el correo inscrito** |
-| "Agregar por radicado" (23 dígitos) | POST | `/api/procesos` | `{ radicado }` → `Proceso` |
-| "Ejecutar ahora" (Cobertura) | POST | `/api/corridas` | `{ modo: "Manual" }` → `Corrida`. Ideal: devolver el progreso por pasos (ver `PASOS_CORRIDA` en `cobertura.tsx`) |
-| Bitácora de accesos | POST | `/api/bitacora` | `{ recurso, id }`. Trazabilidad que pide el reto |
-
-Para que el front lo pueda mostrar, faltan dos campos en el tipo `Novedad`:
-
-- **`archivada`**: hoy vive solo en el estado del cliente.
-- **`solicitudAcceso`**: va en `Proceso`, como la fecha de la solicitud enviada.
-
----
-
-## 5. Cómo conectar el front con la API
-
-1. Crear `web/src/lib/api.ts` con `getBandeja()` y las acciones de la sección 4.
-2. En `bandeja.tsx`, el componente `Bandeja` ya centraliza el estado:
-   - `procesos`, `leidas`, `archivadas`, `solicitudesAcceso` y `corridas`.
-   - Reemplazar los `useState` iniciales con lo que devuelva `getBandeja()`.
-   - Hacer que cada acción del contexto (`marcar`, `marcarTodas`, `archivar`, `enviarSolicitudAcceso`, `agregarProceso`, `ejecutar`) llame al endpoint correspondiente y actualice el estado de forma optimista.
-3. Las listas y los componentes importan `NOVEDADES`, `SOLICITUDES`, `AUDIENCIAS`, `COBERTURA` y `procesoPorId` directamente desde `data.ts`. Hay que **pasarlos por el contexto** o por un store, en lugar de importarlos de forma estática. Basta con buscar `from "@/lib/data"`.
-4. Cambiar `AHORA` por la hora real del servidor.
-5. Los helpers de formato (`formatoRadicado`, `fechaLarga`, `textoAcceso`, `diasHasta`…) **se quedan en el front**.
+- `web/src/lib/api.ts` es el único archivo que llama a la API. La dirección sale de `NEXT_PUBLIC_API_URL` (por defecto `http://localhost:3001`). La sesión se guarda en `sessionStorage`: dura lo que dure la pestaña.
+- `web/src/lib/data.ts` tiene los tipos y las utilidades de formato. Ya no tiene datos simulados.
+- `Bandeja` (`bandeja.tsx`) carga los datos y los reparte por el contexto (`useBandeja()` en `estado.tsx`). Ningún componente importa datos directamente.
+- Cada acción cambia la pantalla de inmediato y luego se guarda. Si el servidor la rechaza, la pantalla vuelve a lo guardado y avisa.
+- El proceso de una novedad, solicitud o audiencia se busca con `procesoPorId(id)` del contexto. La API garantiza que existe.
 
 ---
 
@@ -320,11 +301,12 @@ Basado en el reto y en el manual técnico del robot "Shelly", que sirve de refer
 
 | Fuente | Acceso | Qué nos da | Notas |
 |---|---|---|---|
-| **CPNU** API v2 (`consultaprocesos.ramajudicial.gov.co:448/api/v2/`) | Pública, sin clave | Proceso, detalle, actuaciones y documentos adjuntos | 3 s entre peticiones; ante 429/5xx esperar 20 s, con 3 intentos. Consultar también las **instancias 00 a 06** (los últimos 2 dígitos del radicado) |
+| **CPNU** API v2 (`consultaprocesos.ramajudicial.gov.co:448/api/v2/`) | Pública, sin clave | Proceso, detalle, actuaciones y documentos adjuntos | Una petición a la vez, con 3 s de pausa. Es inestable: a ratos responde 503, 404 a procesos que existen, o no contesta; se reintenta y, si sigue sin responder, se marca "Hoy no se revisó". **Pendiente:** consultar las instancias 01 a 06 (los últimos 2 dígitos del radicado) |
+| **SAMAI** | Por Croma, la plataforma de datos del hackatón (`CROMA_API_KEY`) | Proceso y actuaciones de lo contencioso administrativo; de ahí salen las etapas de los memoriales | Cada proceso consultado gasta créditos: no se repite la revisión si la última tiene menos de 30 minutos |
 | **API simulada del Consejo de Estado** | La entrega el reto | Procesos, **solicitudes (etapas)**, actuaciones, **audiencias** y eventos | **Pendiente: URL y documentación**. Preguntar al mentor |
-| **Publicaciones Procesales** | Solo web, sin API | Estados, autos y traslados por despacho | Scraping programado por despacho, desde la última revisión buena. El PDF tiene URL pública (`documento.estado = "enlace"`) |
-| **Correo inscrito** | Buzón del usuario | **Enlaces del SGDE + vencimiento** y **citaciones a audiencia** | Para el reto se usan **correos sintéticos** (.eml o JSON con enlace, radicado, despacho, fecha de envío y vencimiento). Si no los entregan, los generamos nosotros |
-| **SGDE** (Alfresco) | Con la sesión del usuario | Ubicar la carpeta del expediente y comprobar el acceso | `people/-me-` = 200 → sesión válida. El estado del enlace se conoce **al intentar abrirlo**. **No guardar el contenido** |
+| **Publicaciones Procesales** | Solo web, sin API | Estados, autos y traslados por despacho | Consulta programada por despacho. El PDF tiene URL pública y va en `documento.enlaces` |
+| **Correo inscrito** | Buzón del usuario | **Enlaces del SGDE + vencimiento** y **citaciones a audiencia** | Hoy se leen de una carpeta (`backend/data/fixtures/correos`, inventados). **Pendiente:** conectar un buzón real |
+| **SGDE** (Alfresco) | La app no entra | Solo el enlace y el vencimiento que llegan al correo | El expediente lo abre el abogado con su propio código |
 | TYBA / Justicia XXI | Anti robot | — | Fuera del MVP |
 
 ---
@@ -332,17 +314,18 @@ Basado en el reto y en el manual técnico del robot "Shelly", que sirve de refer
 ## 7. Datos de prueba
 
 - El set del reto trae **20 a 25 procesos sintéticos** del Consejo de Estado, en JSON o CSV.
-- El simulado actual tiene **20 procesos**, **16 novedades** (9 sin leer), **7 solicitudes** y **5 audiencias**. Úsalo como fixture de referencia: si la API devuelve algo equivalente, la UI se ve igual.
+- Los datos de prueba del backend están en `backend/data/fixtures`: 5 procesos, 30 novedades (7 sin leer), 4 solicitudes y 2 audiencias.
+- El simulado que traía el front (20 procesos) quedó en el historial de git: `git show 21b67e8:web/src/lib/data.ts`.
 
-**Casos que la demo necesita** (están en `data.ts`; consérvalos en el seed):
-
-- Accesos **vencidos** (p9, p1) y **por vencer** en 1, 2 y 3 días (p6, p2, p13).
-- Un proceso **con reserva** (p12, familia).
-- Un juzgado que **no registra en la CPNU** y solo publica en Publicaciones (p11, Guaduas).
-- Una actuación **deduplicada** entre la CPNU y Publicaciones (`tambienEn`).
-- Un documento **pendiente**.
-- Un proceso **sin cubrir hoy**, con todas sus fuentes en fallo (p17).
-- Audiencias en los próximos 7 días (15, 16 y 18 de diciembre).
+| Caso que la demo necesita | ¿Está en los datos de prueba? |
+|---|---|
+| Acceso vencido | Sí |
+| Acceso por vencer en 3 días (el 15 de diciembre) | Sí. Faltan casos a 1 y 2 días |
+| Actuación deduplicada entre la CPNU y Publicaciones (`tambienEn`) | Sí |
+| Audiencias en los próximos 7 días (15 y 17 de diciembre) | Sí |
+| Proceso con reserva | No. Se puede mostrar agregando un radicado de familia |
+| Juzgado que no registra en la CPNU y solo publica en Publicaciones | No |
+| Proceso sin cubrir hoy, con sus fuentes en fallo | No |
 
 ---
 
@@ -350,7 +333,7 @@ Basado en el reto y en el manual técnico del robot "Shelly", que sirve de refer
 
 Esto es lo que el back debe respaldar:
 
-1. **Ingresar** con el correo → `POST /api/auth/*`.
+1. **Ingresar** con el correo → `POST /api/auth/correo`.
 2. **Ver procesos y expedientes compartidos** → `GET /api/bandeja` (`procesos[].acceso`).
 3. **Identificar novedades** desde la última revisión → `novedades[]` + `leida`.
 4. **Recuperar un expediente vencido** → `POST /api/procesos/:id/solicitud-acceso`.
@@ -367,6 +350,5 @@ Meta del reto: **< 2 minutos** para saber qué cambió y qué requiere atención
 - URL y documentación de la **API simulada del Consejo de Estado**.
 - ¿Entregan los **correos sintéticos** o los generamos nosotros? ¿En qué formato?
 - ¿Se puede usar la **API de la CPNU en vivo** en la demo? ¿Con qué límite?
-- ¿Cómo se simula el **estado de un enlace** (un campo o un endpoint para "intentar abrir")?
 - ¿El login debe ser **OAuth real** (Gmail u Outlook) o basta simularlo?
 - ¿Cómo marca el set los **procesos con reserva**?

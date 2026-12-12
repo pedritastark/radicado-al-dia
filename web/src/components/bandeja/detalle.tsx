@@ -3,6 +3,7 @@
 import { COLOR_ETAPA } from "@/lib/etapas";
 import { ubicacion } from "@/lib/ubicacion";
 import { useState } from "react";
+import { anotarEnBitacora, borradorAcceso, type BorradorAcceso } from "@/lib/api";
 import {
   ArrowLeft,
   CalendarPlus,
@@ -13,16 +14,15 @@ import {
   FileText,
   FolderOpen,
   Info,
+  Loader2,
   Mail,
   ShieldAlert,
 } from "lucide-react";
+import { cn } from "cn";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
-  AUDIENCIAS,
   ETAPAS,
-  NOVEDADES,
-  SOLICITUDES,
-  USUARIO,
+  URL_FUENTE,
   canalAcceso,
   diaMes,
   tieneEtapas,
@@ -30,23 +30,25 @@ import {
   fechaLarga,
   formatoRadicado,
   hora,
+  nombreFuente,
+  primeraFecha,
   textoAcceso,
+  textoModalidad,
+  type Fuente,
   type Novedad,
   type Proceso,
 } from "@/lib/data";
 import { IndicadorAcceso, useBandeja } from "./estado";
 import { LineaDeTiempo } from "./linea-tiempo";
 
-const URL_FUENTE: Record<string, string> = {
-  SAMAI: "https://samai.consejodeestado.gov.co/",
-  CPNU: "https://consultaprocesos.ramajudicial.gov.co/Procesos/NumeroRadicacion",
-  "Publicaciones Procesales":
-    "https://publicacionesprocesales.ramajudicial.gov.co/",
-};
+/** Un enlace con aspecto de botón. cn resuelve los bordes que se pisan entre variantes, igual que en <Button>. */
+const boton = (v: Parameters<typeof buttonVariants>[0]) => cn(buttonVariants(v));
 
 export function Detalle() {
-  const { seleccion, procesos } = useBandeja();
-  if (!seleccion) {
+  const { seleccion, usuario, procesos, novedades, solicitudes, audiencias } = useBandeja();
+  // Lo seleccionado puede salir de la lista al actualizarse los datos.
+  const lista = seleccion && { novedad: novedades, proceso: procesos, solicitud: solicitudes, audiencia: audiencias }[seleccion.tipo];
+  if (!seleccion || !lista?.some((x) => x.id === seleccion.id)) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 px-8 text-center text-sm text-muted-foreground">
         <FolderOpen className="size-6 text-muted-foreground/60" />
@@ -57,7 +59,7 @@ export function Detalle() {
   const buscar = (id: string) => procesos.find((p) => p.id === id)!;
 
   if (seleccion.tipo === "novedad") {
-    const n = NOVEDADES.find((x) => x.id === seleccion.id)!;
+    const n = novedades.find((x) => x.id === seleccion.id)!;
     const p = buscar(n.procesoId);
     return (
       <Marco eyebrow={`Novedad · ${n.fuente}`} titulo={`${n.tipo} del ${diaMes(n.fecha)}`} proceso={p}>
@@ -71,14 +73,14 @@ export function Detalle() {
     return (
       <Marco
         eyebrow={`Proceso · ${p.jurisdiccion}`}
-        titulo={p.reserva ? "Proceso con reserva" : p.clase}
+        titulo={p.reserva ? "Proceso con reserva" : p.clase || "Proceso"}
         proceso={p}
         acciones={<BotonFuente fuente={p.fuente} />}
       >
         <div className="grid gap-4 md:grid-cols-2">
           <Cuadro titulo="Datos del proceso">
             <FilaC k="Jurisdicción">{p.jurisdiccion}</FilaC>
-            <FilaC k="Clase">{p.reserva ? "Reservado" : p.clase}</FilaC>
+            <FilaC k="Clase">{p.reserva ? "Reservado" : p.clase || "Por confirmar"}</FilaC>
             <FilaC k="Municipio / Sede">
               {ubicacion(p).municipio} <span className="text-muted-foreground">· {ubicacion(p).departamento}</span>
             </FilaC>
@@ -89,10 +91,11 @@ export function Detalle() {
           <Cuadro titulo="Despacho y representación">
             <FilaC k="Despacho">{p.despacho}</FilaC>
             <FilaC k="Correo">
-              <span className="break-all">{p.correoDespacho}</span>
+              <span className="break-all">{p.correoDespacho || "Por confirmar"}</span>
             </FilaC>
-            <FilaC k="Apoderada">
-              {USUARIO.nombre} <span className="text-muted-foreground">· {USUARIO.tarjeta}</span>
+            <FilaC k="Tu cuenta">
+              <span className="break-all">{usuario.nombre || usuario.correo}</span>
+              {usuario.tarjeta && <span className="text-muted-foreground"> · {usuario.tarjeta}</span>}
             </FilaC>
             {p.reserva && (
               <p className="flex items-start gap-2 py-1.5 text-xs text-muted-foreground">
@@ -108,7 +111,7 @@ export function Detalle() {
   }
 
   if (seleccion.tipo === "solicitud") {
-    const s = SOLICITUDES.find((x) => x.id === seleccion.id)!;
+    const s = solicitudes.find((x) => x.id === seleccion.id)!;
     const p = buscar(s.procesoId);
     return (
       <Marco
@@ -117,11 +120,11 @@ export function Detalle() {
         proceso={p}
         acciones={<BotonFuente fuente={p.fuente} />}
       >
-        {!tieneEtapas(s) ? (
+        {!tieneEtapas(p) ? (
           <section>
             <TituloSeccion>Estado del trámite</TituloSeccion>
             <p className="mt-3 text-sm">
-              Radicado el <span className="first-letter:uppercase">{fechaLarga(s.historial[0], false)}</span> por {s.canal.toLowerCase()}.
+              Radicado el <span className="first-letter:uppercase">{fechaLarga(primeraFecha(s), false)}</span>, según {s.canal}.
             </p>
             <Nota>
               Las etapas (recibida, incorporada, en revisión, tramitada) solo se conocen en los procesos de SAMAI. Para este proceso consulta el estado en la fuente.
@@ -163,8 +166,10 @@ export function Detalle() {
                     </span>
                     <span className="text-xs tabular-nums text-muted-foreground">
                       {s.historial[i]
-                        ? fechaLarga(s.historial[i])
-                        : "Pendiente"}
+                        ? fechaLarga(s.historial[i], false)
+                        : hecha
+                          ? "Sin fecha en la fuente"
+                          : "Pendiente"}
                     </span>
                   </div>
                 </li>
@@ -173,22 +178,22 @@ export function Detalle() {
           </ol>
         </section>
         )}
-        <Datos filas={[["Radicada por", s.canal]]} proceso={p} />
+        <Datos filas={[["Fuente", s.canal]]} proceso={p} />
         <Nota>
-          La etapa se actualiza con lo que el despacho registra en{" "}
-          {s.canal === "Correo del despacho" ? "la CPNU" : "SAMAI"}. Es
-          informativa y no modifica términos.
+          La etapa se actualiza con lo que registra la fuente. Es informativa y
+          no modifica términos.
+          {s.inferida && " La última etapa se dedujo de otra actuación del proceso: confírmala en la fuente."}
         </Nota>
       </Marco>
     );
   }
 
-  const a = AUDIENCIAS.find((x) => x.id === seleccion.id)!;
+  const a = audiencias.find((x) => x.id === seleccion.id)!;
   const p = buscar(a.procesoId);
   const dias = diasHasta(a.fecha);
   return (
     <Marco
-      eyebrow={`Audiencia · ${a.modalidad}`}
+      eyebrow={`Audiencia · ${textoModalidad(a)}`}
       titulo={a.tipo}
       proceso={p}
       acciones={
@@ -213,7 +218,16 @@ export function Detalle() {
       <Datos
         filas={[
           ["Modalidad", a.modalidad],
-          ["Lugar o enlace", a.lugar],
+          [
+            "Lugar o enlace",
+            a.lugar.startsWith("https://") ? (
+              <a key="sala" href={a.lugar} target="_blank" rel="noreferrer" className="text-primary underline underline-offset-4">
+                Abrir la sala virtual
+              </a>
+            ) : (
+              a.lugar
+            ),
+          ],
           ["Fuente", a.fuente],
         ]}
         proceso={p}
@@ -298,14 +312,14 @@ function Datos({
   filas,
   proceso: p,
 }: {
-  filas: [string, string][];
+  filas: [string, React.ReactNode][];
   proceso: Proceso;
 }) {
-  const todas: [string, string][] = [
+  const todas: [string, React.ReactNode][] = [
     ...filas,
     ["Jurisdicción", p.jurisdiccion],
-    ["Clase de proceso", p.reserva ? "Reservado" : p.clase],
-    ["Ciudad", p.ciudad],
+    ["Clase de proceso", p.reserva ? "Reservado" : p.clase || "Por confirmar"],
+    ["Ciudad", p.ciudad || "Por confirmar"],
   ];
   return (
     <section>
@@ -329,47 +343,37 @@ function Datos({
   );
 }
 
-function Acceso({
-  proceso: p,
-  sinTitulo,
-  soloAcciones,
-}: {
-  proceso: Proceso;
-  sinTitulo?: boolean;
-  soloAcciones?: boolean;
-}) {
-  const { solicitudesAcceso, enviarSolicitudAcceso } = useBandeja();
-  const [redactando, setRedactando] = useState(false);
+function Acceso({ proceso: p, soloAcciones }: { proceso: Proceso; soloAcciones?: boolean }) {
+  const { confirmarSolicitudAcceso } = useBandeja();
+  const [borrador, setBorrador] = useState<BorradorAcceso | null>(null);
+  const [preparando, setPreparando] = useState(false);
+  const [error, setError] = useState("");
   const [copiado, setCopiado] = useState(false);
-  const enviada = solicitudesAcceso[p.id];
+  const pedida = p.solicitudAcceso;
   const canal = canalAcceso(p);
-  const { estado, vence, compartido } = p.acceso;
-  const puedeAbrir = estado === "vigente" || estado === "sin_vencimiento" || estado === "por_vencer";
+  const sistema = canal === "samai" ? "SAMAI" : "SIUGJ";
+  const { estado, vence, compartido, enlace } = p.acceso;
+  const puedeAbrir = enlace && (estado === "vigente" || estado === "sin_vencimiento" || estado === "por_vencer");
 
-  const asunto = `Solicitud de ${estado === "sin_acceso" ? "acceso" : "nuevo acceso"} al expediente · Rad. ${formatoRadicado(p.radicado)}`;
-  const cuerpo = `Señores
-${p.despacho}
-
-En mi calidad de apoderada dentro del proceso con radicado ${formatoRadicado(p.radicado)}, solicito respetuosamente ${
-    estado === "sin_acceso"
-      ? "se me comparta el acceso"
-      : `se me comparta nuevamente el acceso, ya que el enlace ${estado === "vencido" ? `venció el ${diaMes(vence!)}` : `vence el ${diaMes(vence!)}`}`
-  } al expediente electrónico.
-
-Correo inscrito en el Registro Nacional de Abogados: ${USUARIO.correo}
-
-Cordialmente,
-${USUARIO.nombre}
-${USUARIO.tarjeta}`;
+  async function preparar() {
+    setPreparando(true);
+    setError("");
+    try {
+      setBorrador(await borradorAcceso(p.id));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    setPreparando(false);
+  }
+  const confirmar = () => {
+    confirmarSolicitudAcceso(p.id);
+    setBorrador(null);
+  };
 
   return (
     <section>
-      {!sinTitulo && !soloAcciones && (
-        <TituloSeccion>Acceso al expediente</TituloSeccion>
-      )}
-      <div
-        className={`${sinTitulo || soloAcciones ? "" : "mt-3"} flex flex-wrap items-center justify-between gap-4`}
-      >
+      {!soloAcciones && <TituloSeccion>Acceso al expediente</TituloSeccion>}
+      <div className={`${soloAcciones ? "" : "mt-3"} flex flex-wrap items-center justify-between gap-4`}>
         <div className={`text-sm ${soloAcciones ? "hidden" : ""}`}>
           <IndicadorAcceso estado={estado} className="font-medium">
             {textoAcceso(p)}
@@ -380,58 +384,46 @@ ${USUARIO.tarjeta}`;
               : "No hay un enlace compartido a tu correo para este proceso."}
           </p>
         </div>
-        {!enviada && !redactando && (
+        {!borrador && (
           <div className="flex gap-2">
             {puedeAbrir && (
-              <Button
-                variant={estado === "por_vencer" ? "outline" : "default"}
-                size="sm"
+              <a
+                href={enlace}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => anotarEnBitacora("expediente", p.id)}
+                className={boton({ variant: estado === "por_vencer" ? "outline" : "default", size: "sm" })}
               >
                 <FolderOpen /> Abrir expediente
-              </Button>
+              </a>
             )}
-            {estado !== "vigente" && estado !== "sin_vencimiento" && (
-              <Button
-                size="sm"
-                variant={puedeAbrir ? "default" : "default"}
-                onClick={() => setRedactando(true)}
-              >
-                {canal === "correo" ? <Mail /> : <ExternalLink />}{" "}
-                {estado === "por_vencer"
-                  ? "Pedir renovación"
-                  : estado === "sin_acceso"
-                    ? "Solicitar acceso"
-                    : "Solicitar nuevo acceso"}
+            {!pedida && estado !== "vigente" && estado !== "sin_vencimiento" && (
+              <Button size="sm" onClick={preparar} disabled={preparando}>
+                {preparando ? <Loader2 className="animate-spin" /> : canal === "correo" ? <Mail /> : <ExternalLink />}{" "}
+                {estado === "por_vencer" ? "Pedir renovación" : estado === "sin_acceso" ? "Solicitar acceso" : "Solicitar nuevo acceso"}
               </Button>
             )}
           </div>
         )}
       </div>
+      {error && <p className="mt-3 text-sm text-destructive">No se pudo preparar la solicitud. {error}</p>}
 
-      {redactando && !enviada && canal !== "correo" && (
+      {borrador && borrador.canal !== "correo" && (
         <div className="mt-4 rounded-md border px-4 py-3 text-sm">
-          <p className="font-medium">Pídelo en {canal === "samai" ? "SAMAI" : "SIUGJ"}</p>
-          <ol className="mt-2 list-decimal space-y-1 pl-5 text-muted-foreground">
-            <li>Entra a {canal === "samai" ? "la ventanilla virtual de SAMAI" : "el portal de SIUGJ"} con tu usuario.</li>
-            <li>
-              Busca el radicado <span className="font-mono text-xs text-foreground">{formatoRadicado(p.radicado)}</span>.
-            </li>
-            <li>Usa la opción de solicitar acceso al expediente.</li>
-          </ol>
+          <p className="font-medium">Pídelo en {sistema}</p>
+          <p className="mt-2 text-muted-foreground">{borrador.instrucciones}</p>
+          <p className="mt-2 text-muted-foreground">
+            Radicado: <span className="font-mono text-xs text-foreground">{formatoRadicado(p.radicado)}</span>
+          </p>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-            <a
-              href={canal === "samai" ? "https://samai.consejodeestado.gov.co/" : "https://siugj.ramajudicial.gov.co/"}
-              target="_blank"
-              rel="noreferrer"
-              className={buttonVariants({ size: "sm" })}
-            >
-              <ExternalLink /> Ir a {canal === "samai" ? "SAMAI" : "SIUGJ"}
+            <a href={borrador.url} target="_blank" rel="noreferrer" className={boton({ size: "sm" })}>
+              <ExternalLink /> Ir a {sistema}
             </a>
             <div className="flex gap-2">
-              <Button variant="ghost" size="sm" onClick={() => setRedactando(false)}>
+              <Button variant="ghost" size="sm" onClick={() => setBorrador(null)}>
                 Cancelar
               </Button>
-              <Button variant="outline" size="sm" onClick={() => { enviarSolicitudAcceso(p.id); setRedactando(false); }}>
+              <Button variant="outline" size="sm" onClick={confirmar}>
                 <Check /> Ya la pedí
               </Button>
             </div>
@@ -439,30 +431,30 @@ ${USUARIO.tarjeta}`;
         </div>
       )}
 
-      {redactando && !enviada && canal === "correo" && (
+      {borrador && borrador.canal === "correo" && (
         <div className="mt-4 rounded-md border">
           <div className="space-y-1.5 border-b px-4 py-3 text-sm">
             <p>
               <span className="inline-block w-14 text-muted-foreground">Para</span>
-              {p.correoDespacho}
+              {borrador.para ?? <span className="text-amber-700">No encontramos el correo del despacho: escríbelo tú al enviarlo.</span>}
             </p>
             <p>
               <span className="inline-block w-14 text-muted-foreground">Asunto</span>
-              {asunto}
+              {borrador.asunto}
             </p>
           </div>
-          <pre className="whitespace-pre-wrap px-4 py-3 font-sans text-sm leading-relaxed">{cuerpo}</pre>
+          <pre className="whitespace-pre-wrap px-4 py-3 font-sans text-sm leading-relaxed">{borrador.cuerpo}</pre>
           <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2.5">
             <p className="text-xs text-muted-foreground">Borrador listo. Lo envías tú desde tu correo inscrito.</p>
             <div className="flex flex-wrap gap-2">
-              <Button variant="ghost" size="sm" onClick={() => setRedactando(false)}>
+              <Button variant="ghost" size="sm" onClick={() => setBorrador(null)}>
                 Cancelar
               </Button>
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => {
-                  navigator.clipboard?.writeText(`Para: ${p.correoDespacho}\nAsunto: ${asunto}\n\n${cuerpo}`);
+                  navigator.clipboard?.writeText(`${borrador.para ? `Para: ${borrador.para}\n` : ""}Asunto: ${borrador.asunto}\n\n${borrador.cuerpo}`);
                   setCopiado(true);
                   setTimeout(() => setCopiado(false), 1500);
                 }}
@@ -470,12 +462,12 @@ ${USUARIO.tarjeta}`;
                 {copiado ? <Check /> : <Copy />} {copiado ? "Copiado" : "Copiar"}
               </Button>
               <a
-                href={`mailto:${p.correoDespacho}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`}
-                className={buttonVariants({ variant: "outline", size: "sm" })}
+                href={`mailto:${borrador.para ?? ""}?subject=${encodeURIComponent(borrador.asunto)}&body=${encodeURIComponent(borrador.cuerpo)}`}
+                className={boton({ variant: "outline", size: "sm" })}
               >
                 <Mail /> Abrir en mi correo
               </a>
-              <Button size="sm" onClick={() => { enviarSolicitudAcceso(p.id); setRedactando(false); }}>
+              <Button size="sm" onClick={confirmar}>
                 <Check /> Ya la envié
               </Button>
             </div>
@@ -483,18 +475,18 @@ ${USUARIO.tarjeta}`;
         </div>
       )}
 
-      {enviada && (
+      {pedida && (
         <p className="mt-4 flex items-center gap-2 rounded-md bg-muted px-3 py-2.5 text-sm">
-          <Clock className="size-4 text-muted-foreground" />
-          Marcaste la solicitud como {canal === "correo" ? "enviada" : "hecha"} hoy a las {hora(enviada)}
-          {canal === "correo" ? ` a ${p.correoDespacho}` : ` en ${canal === "samai" ? "SAMAI" : "SIUGJ"}`}. Te avisaremos cuando llegue el nuevo enlace.
+          <Clock className="size-4 shrink-0 text-muted-foreground" />
+          Marcaste la solicitud como {canal === "correo" ? "enviada" : `hecha en ${sistema}`} el {diaMes(pedida)} a las {hora(pedida)}. Te
+          avisaremos cuando llegue el nuevo enlace.
         </p>
       )}
     </section>
   );
 }
 
-function BotonFuente({ fuente }: { fuente: string }) {
+function BotonFuente({ fuente }: { fuente: Fuente }) {
   const url = URL_FUENTE[fuente];
   if (!url) return null;
   return (
@@ -502,19 +494,18 @@ function BotonFuente({ fuente }: { fuente: string }) {
       href={url}
       target="_blank"
       rel="noreferrer"
-      className={buttonVariants({ variant: "outline", size: "sm" })}
+      className={boton({ variant: "outline", size: "sm" })}
     >
-      <ExternalLink /> Ver en{" "}
-      {fuente === "Publicaciones Procesales" ? "Publicaciones" : fuente}
+      <ExternalLink /> Ver en {nombreFuente(fuente)}
     </a>
   );
 }
 
-function BotonLeida({ id }: { id: string }) {
-  const { esNueva, marcar } = useBandeja();
-  const nueva = esNueva(id);
+function BotonLeida({ n }: { n: Novedad }) {
+  const { marcar } = useBandeja();
+  const nueva = !n.leida;
   return (
-    <Button variant="ghost" size="sm" onClick={() => marcar(id, nueva)}>
+    <Button variant="ghost" size="sm" onClick={() => marcar(n.id, nueva)}>
       <Check /> {nueva ? "Marcar como leída" : "Marcar como no leída"}
     </Button>
   );
@@ -529,10 +520,13 @@ function BotonLeida({ id }: { id: string }) {
  * ni la hora (las fuentes solo dan la fecha).
  */
 export function CuerpoNovedad({ n }: { n: Novedad }) {
-  const { procesos, irA } = useBandeja();
-  const p = procesos.find((x) => x.id === n.procesoId)!;
-  const fuentes = [n.fuente, ...(n.tambienEn ?? [])].filter((f) => URL_FUENTE[f] || f === "Correo inscrito");
+  const { procesoPorId, irA } = useBandeja();
+  const p = procesoPorId(n.procesoId);
+  const fuentes = [n.fuente, ...(n.tambienEn ?? [])];
   const doc = n.documento;
+  const enlacesDoc = doc ? (doc.enlaces.length ? doc.enlaces : [doc.url || URL_FUENTE[doc.origen]]).filter(Boolean) : [];
+  // El enlace propio de la novedad va a la actuación; para las demás fuentes, a su página de consulta.
+  const enlaceDe = (f: Fuente) => (f === "Correo inscrito" ? undefined : (f === n.fuente && n.url) || URL_FUENTE[f]);
 
   return (
     <div className="max-w-4xl space-y-6">
@@ -546,6 +540,12 @@ export function CuerpoNovedad({ n }: { n: Novedad }) {
         <span className="text-muted-foreground/50">·</span>
         <IndicadorAcceso estado={p.acceso.estado}>{textoAcceso(p)}</IndicadorAcceso>
       </p>
+      {!p.reserva && n.titulo !== n.tipo && (
+        <p className="text-sm">
+          <span className="text-muted-foreground">Así la registró la fuente: </span>
+          {n.titulo}
+        </p>
+      )}
 
       {/* 2. Qué puedes abrir */}
       <section>
@@ -558,9 +558,9 @@ export function CuerpoNovedad({ n }: { n: Novedad }) {
               titulo={f === "Correo inscrito" ? "Correo del despacho" : `Actuación en ${f}`}
               detalle={`${f === "Correo inscrito" ? "Recibido" : "Publicada"} el ${fechaLarga(n.fecha, false)}`}
               accion={
-                URL_FUENTE[f] ? (
-                  <a href={URL_FUENTE[f]} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>
-                    Abrir en {f === "Publicaciones Procesales" ? "Publicaciones" : f}
+                enlaceDe(f) ? (
+                  <a href={enlaceDe(f)} target="_blank" rel="noreferrer" className={boton({ variant: "outline", size: "sm" })}>
+                    Abrir en {nombreFuente(f)}
                   </a>
                 ) : (
                   <span className="text-xs text-muted-foreground">En tu buzón</span>
@@ -570,21 +570,20 @@ export function CuerpoNovedad({ n }: { n: Novedad }) {
           ))}
           <Abrible
             icono={FileText}
-            titulo={doc ? (doc.estado === "pendiente" ? `Documento pendiente: auto del ${diaMes(n.fecha)}` : "Tiene documento") : "Sin documento"}
+            titulo={doc ? "Tiene documento" : "Sin documento"}
             detalle={
               doc
-                ? doc.estado === "pendiente"
-                  ? "Aún no aparece en las fuentes. Se busca de nuevo en la próxima corrida."
-                  : `La fuente indica que la actuación trae documento. Se abre en ${n.fuente}; no guardamos su contenido.`
+                ? `La fuente indica que la actuación trae documento. Se abre en ${nombreFuente(doc.origen)}; no guardamos su contenido.`
                 : "La fuente no indica documento para esta actuación."
             }
-            tono={doc?.estado === "pendiente" ? "text-amber-700" : undefined}
             accion={
-              doc && doc.estado !== "pendiente" ? (
-                <a href={URL_FUENTE[n.fuente] ?? URL_FUENTE.CPNU} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>
-                  Abrir documento
-                </a>
-              ) : null
+              <span className="flex flex-wrap justify-end gap-2">
+                {enlacesDoc.map((url, i) => (
+                  <a key={url} href={url} target="_blank" rel="noreferrer" className={boton({ variant: "outline", size: "sm" })}>
+                    Abrir documento{enlacesDoc.length > 1 && ` ${i + 1}`}
+                  </a>
+                ))}
+              </span>
             }
           />
           <li className="py-3">
@@ -618,7 +617,7 @@ export function CuerpoNovedad({ n }: { n: Novedad }) {
             </p>
           ) : (
             <p className="text-muted-foreground">
-              {p.jurisdiccion} · {p.clase} · {p.ciudad}
+              {[p.jurisdiccion, p.clase, p.ciudad].filter(Boolean).join(" · ")}
             </p>
           )}
         </div>
@@ -626,7 +625,7 @@ export function CuerpoNovedad({ n }: { n: Novedad }) {
           <Button variant="outline" size="sm" onClick={() => irA("procesos", { tipo: "proceso", id: p.id })}>
             <FolderOpen /> Ver proceso completo
           </Button>
-          <BotonLeida id={n.id} />
+          <BotonLeida n={n} />
         </div>
       </section>
     </div>
@@ -660,19 +659,17 @@ function Abrible({
   titulo,
   detalle,
   accion,
-  tono,
 }: {
   icono: React.ElementType;
   titulo: string;
   detalle: string;
   accion: React.ReactNode;
-  tono?: string;
 }) {
   return (
     <li className="flex items-center gap-3 py-3">
-      <Icono className={`size-4 shrink-0 ${tono ?? "text-muted-foreground"}`} />
+      <Icono className="size-4 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1">
-        <p className={`truncate text-sm font-medium ${tono ?? ""}`}>{titulo}</p>
+        <p className="truncate text-sm font-medium">{titulo}</p>
         <p className="text-xs text-muted-foreground">{detalle}</p>
       </div>
       <div className="shrink-0">{accion}</div>

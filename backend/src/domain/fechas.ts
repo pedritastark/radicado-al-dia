@@ -1,0 +1,24 @@
+// Fechas en hora de Bogotá. "Hoy" nunca sale de toISOString (eso es UTC).
+const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+export const hoyBogota = (d = new Date()) => fmt.format(d); // YYYY-MM-DD
+
+export function diasEntre(desde: string, hasta: string): number {
+  const a = Date.UTC(+desde.slice(0, 4), +desde.slice(5, 7) - 1, +desde.slice(8, 10));
+  const b = Date.UTC(+hasta.slice(0, 4), +hasta.slice(5, 7) - 1, +hasta.slice(8, 10));
+  return Math.round((b - a) / 86_400_000);
+}
+
+export function sumarDias(dia: string, n: number): string {
+  const t = Date.UTC(+dia.slice(0, 4), +dia.slice(5, 7) - 1, +dia.slice(8, 10)) + n * 86_400_000;
+  return new Date(t).toISOString().slice(0, 10);
+}
+
+// dd/mm/aaaa, dd-mm-aaaa o aaaa-mm-dd → aaaa-mm-dd
+export function normalizarFecha(s: string): string | null {
+  let m = s.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = s.match(/(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
+  if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  return null;
+}

@@ -1,0 +1,116 @@
+{
+  "found": true,
+  "registration_number": "25000234100020220088401",
+  "corporacion": "1100103",
+  "process": {
+    "clase": "ACCIONES POPULARES",
+    "is_private": false,
+    "official_url": "https://samai.consejodeestado.gov.co/Vistas/Casos/list_procesos.aspx?guid=250002341000202200884011100103"
+  },
+  "details": {
+    "court": "Consejo de Estado",
+    "office": "Sección Primera",
+    "documents_url": "https://samai.consejodeestado.gov.co/PaginasTransversales/DocumentosExpediente.aspx?numproceso=25000234100020220088401&corporacion=1100103"
+  },
+  "last_action_date": "2026-11-26",
+  "actions": [
+    {
+      "sequence": 23,
+      "action_date": "2026-11-26",
+      "action_type": "DEVOLUCION ENTIDAD ORIGEN",
+      "note": "Proceso finalizado: se devuelve al tribunal de origen",
+      "attachments": 2
+    },
+    {
+      "sequence": 22,
+      "action_date": "2026-11-24",
+      "action_type": "CONSTANCIA SECRETARIAL",
+      "note": "Términos suspendidos del 13 al 16 de noviembre de 2026",
+      "attachments": 0
+    },
+    {
+      "sequence": 21,
+      "action_date": "2026-11-18",
+      "action_type": "Envío de Notificación",
+      "note": "Se notifica: Sentencia de fecha 29/10/2026",
+      "attachments": 2
+    },
+    {
+      "sequence": 20,
+      "action_date": "2026-11-18",
+      "action_type": "RECIBO PROVIDENCIA",
+      "note": "Se recibe providencia - Sentencia de segunda instancia",
+      "attachments": 0
+    },
+    {
+      "sequence": 19,
+      "action_date": "2026-11-17",
+      "action_type": "A LA SECRETARIA",
+      "note": "Para notificar y/o comunicar: Sentencia",
+      "attachments": 0
+    },
+    {
+      "sequence": 18,
+      "action_date": "2026-11-11",
+      "action_type": "MEMORIALES AL DESPACHO",
+      "note": "Memorial al despacho con concepto jurídico, 41 folios",
+      "attachments": 0
+    },
+    {
+      "sequence": 17,
+      "action_date": "2026-11-11",
+      "action_type": "RECIBE MEMORIALES POR CORREO ELECTRONICO",
+      "note": "Se recibe memorial con concepto jurídico, 41 folios",
+      "attachments": 2
+    },
+    {
+      "sequence": 16,
+      "action_date": "2026-10-29",
+      "action_type": "Sentencia",
+      "note": "MODIFICAR los ordinales segundo, tercero, cuarto y octavo de la sentencia de primera instancia",
+      "attachments": 1
+    },
+    {
+      "sequence": 15,
+      "action_date": "2026-11-03",
+      "action_type": "MEMORIALES AL DESPACHO",
+      "note": "Memorial con concepto jurídico, 35 folios",
+      "attachments": 0
+    },
+    {
+      "sequence": 14,
+      "action_date": "2026-10-30",
+      "action_type": "RECIBE MEMORIALES POR CORREO ELECTRONICO",
+      "note": "Memorial con concepto jurídico, 35 folios",
+      "attachments": 2
+    },
+    {
+      "sequence": 13,
+      "action_date": "2026-10-30",
+      "action_type": "RECIBE MEMORIALES ONLINE AL DESPACHO",
+      "note": "A través de la ventanilla virtual radicó la solicitud No. 3498935 tipo: Recepción de Memoriales",
+      "attachments": 3
+    },
+    {
+      "sequence": 7,
+      "action_date": "2026-08-11",
+      "action_type": "POR ESTADO",
+      "note": "Providencia de 3 de agosto de 2026 - Auto que admite recurso de apelación",
+      "attachments": 0
+    },
+    {
+      "sequence": 4,
+      "action_date": "2026-08-03",
+      "action_type": "Auto que admite recurso de apelación",
+      "note": "ADMITIR el recurso de apelación",
+      "attachments": 1
+    },
+    {
+      "sequence": 1,
+      "action_date": "2026-07-15",
+      "action_type": "Reparto y Radicación",
+      "note": "Reparto y radicación del proceso",
+      "attachments": 0
+    }
+  ]
+}

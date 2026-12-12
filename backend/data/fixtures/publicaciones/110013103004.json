@@ -1,0 +1,13 @@
+{
+  "_nota": "Datos inventados con el formato real de los nombres de archivo. Los enlaces llevan al portal.",
+  "publicaciones": [
+    {
+      "id": "demo-1", "titulo": "Notificación por Estado No. 101 de 11 de diciembre de 2026", "fecha": "2026-12-10", "tipo": "Notificaciones por Estados",
+      "url": "https://publicacionesprocesales.ramajudicial.gov.co/web/publicaciones-procesales/inicio",
+      "docs": [
+        { "nombre": "2026-123AutoFijaFechaAudiencia.pdf", "url": "https://publicacionesprocesales.ramajudicial.gov.co/web/publicaciones-procesales/inicio" },
+        { "nombre": "2024-392AutoRequiere.pdf", "url": "https://publicacionesprocesales.ramajudicial.gov.co/web/publicaciones-procesales/inicio" }
+      ]
+    }
+  ]
+}

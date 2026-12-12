@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, Check, CalendarDays, FileText, FolderLock, Inbox, LayoutList, Loader2, LogOut, Menu, RefreshCw, Search, Send, ShieldCheck } from "lucide-react";
+import { Bell, Check, CalendarDays, FileText, FolderLock, Inbox, LayoutList, Loader2, LogOut, Menu, RefreshCw, Search, Send, ShieldCheck, TriangleAlert } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,77 +16,138 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { AHORA, AUDIENCIAS, COBERTURA, CORRIDAS, ETAPAS, NOVEDADES, PROCESOS, SOLICITUDES, USUARIO, diaMes, diasHasta, hora, textoAcceso, type Corrida, type Proceso } from "@/lib/data";
+import * as api from "@/lib/api";
+import type { DatosBandeja } from "@/lib/api";
+import { ETAPAS, diaMes, diasHasta, fechaCorta, hora, textoAcceso } from "@/lib/data";
 import { marca } from "@/lib/fuentes";
-import { Cobertura, PASOS_CORRIDA } from "./cobertura";
+import { Cobertura } from "./cobertura";
 import { Detalle } from "./detalle";
 import { Ctx, type BandejaCtx, type Carpeta, type Seleccion } from "./estado";
 import { ListaAgenda, ListaExpedientes, ListaProcesos, ListaSolicitudes } from "./listas";
 import { NovedadesVista } from "./novedades";
 import { Resumen } from "./resumen";
 
+const diaYHora = (iso: string) => {
+  const dia = diasHasta(iso) === 0 ? "hoy" : fechaCorta(iso).toLowerCase();
+  return `${dia} a las ${hora(iso)}`;
+};
 
+/** Aplica el cambio en pantalla de una vez y lo guarda en el servidor. */
+type Cambiar = (local: (d: DatosBandeja) => DatosBandeja, guardar: () => Promise<unknown>) => Promise<void>;
+
+/** Carga los datos de la API y los mantiene al día. */
 export function Bandeja() {
   const router = useRouter();
-  const [carpeta, setCarpeta] = useState<Carpeta>("resumen");
-  const [seleccion, setSeleccion] = useState<Seleccion>(null);
-  const [leidas, setLeidas] = useState<Set<string>>(new Set());
-  const [archivadas, setArchivadas] = useState<Set<string>>(new Set());
-  const [busqueda, setBusqueda] = useState("");
-  const [solicitudesAcceso, setSolicitudesAcceso] = useState<Record<string, string>>({});
-  const [procesos, setProcesos] = useState<Proceso[]>(PROCESOS);
-  const [menu, setMenu] = useState(false);
-  const [corridas, setCorridas] = useState<Corrida[]>(CORRIDAS);
-  // Al entrar no se espera la revisión de las fuentes (puede tardar minutos): se muestra lo guardado
-  // y la corrida arranca de inmediato en segundo plano.
-  const [pasoCorrida, setPasoCorrida] = useState(0);
-  const [origenCorrida, setOrigenCorrida] = useState<"Ingreso" | "Manual">("Ingreso");
-  const [actualizado, setActualizado] = useState(false);
-  const corriendo = pasoCorrida >= 0;
+  const [datos, setDatos] = useState<DatosBandeja | null>(null);
+  const [error, setError] = useState("");
+  // Una respuesta pedida antes de un cambio, o mientras se guarda, trae datos viejos: se descarta.
+  const version = useRef(0);
+  const guardando = useRef(0);
 
-  // Simulación de una corrida manual ("Ejecutar ahora").
-  useEffect(() => {
-    if (pasoCorrida < 0) return;
-    const t = setTimeout(() => {
-      if (pasoCorrida + 1 < PASOS_CORRIDA.length) return setPasoCorrida(pasoCorrida + 1);
-      setPasoCorrida(-1);
-      setActualizado(true);
-      setCorridas((prev) => [
-        { id: `c${prev.length + 1}`, inicio: new Date(AHORA.getTime() + (prev.length - CORRIDAS.length + 1) * 60000).toISOString(), modo: origenCorrida, duracion: "5 min 58 s", revisados: 18, total: 20, fallos: 2, quien: USUARIO.nombre.split(" ").slice(0, 2).join(" ") },
-        ...prev,
-      ]);
-    }, 700);
-    return () => clearTimeout(t);
-  }, [pasoCorrida, origenCorrida]);
+  const recargar = useCallback(async () => {
+    const v = version.current;
+    try {
+      const d = await api.getBandeja();
+      if (v !== version.current || guardando.current) return;
+      setDatos(d);
+      setError("");
+    } catch (e) {
+      if (e instanceof api.ErrorApi && e.codigo === 401) return router.replace("/");
+      setError((e as Error).message);
+    }
+  }, [router]);
 
-  useEffect(() => {
-    if (!actualizado) return;
-    const t = setTimeout(() => setActualizado(false), 4000);
-    return () => clearTimeout(t);
-  }, [actualizado]);
-
-  const esNueva = useCallback((id: string) => !NOVEDADES.find((n) => n.id === id)!.leida && !leidas.has(id), [leidas]);
-  const sinRevisar = NOVEDADES.filter((n) => esNueva(n.id)).length;
-
-
-  const marcar = useCallback((id: string, leida: boolean) => {
-    setLeidas((prev) => {
-      const s = new Set(prev);
-      if (leida) s.add(id);
-      else s.delete(id);
-      return s;
-    });
-  }, []);
-
-  const seleccionar = useCallback(
-    (s: Seleccion) => {
-      setSeleccion(s);
-      if (s?.tipo === "novedad") marcar(s.id, true);
+  const cambiar = useCallback<Cambiar>(
+    async (local, guardar) => {
+      version.current++;
+      guardando.current++;
+      setDatos((d) => d && local(d));
+      let fallo = "";
+      try {
+        await guardar();
+      } catch (e) {
+        fallo = (e as Error).message;
+      }
+      guardando.current--;
+      if (!fallo) return;
+      await recargar(); // vuelve a mostrar lo que sí está guardado
+      setError(`No se guardó el último cambio. ${fallo}`);
     },
-    [marcar]
+    [recargar]
   );
 
+  // Cada 3 segundos mientras se revisan las fuentes; si no, cada minuto, para que las corridas programadas lleguen solas.
+  const actualizando = datos?.actualizando;
+  useEffect(() => {
+    const inicio = setTimeout(recargar, 0);
+    const t = setInterval(recargar, actualizando ? 3000 : 60000);
+    return () => {
+      clearTimeout(inicio);
+      clearInterval(t);
+    };
+  }, [recargar, actualizando]);
+
+  if (!datos)
+    return (
+      <div role="status" className="flex h-dvh flex-col items-center justify-center gap-4 px-6 text-center text-sm text-muted-foreground">
+        {error ? (
+          <>
+            <p>No pudimos cargar tu bandeja. {error}</p>
+            <Button onClick={recargar}>
+              <RefreshCw /> Reintentar
+            </Button>
+          </>
+        ) : (
+          <>
+            <Loader2 className="size-5 animate-spin" />
+            <p>Cargando tu bandeja…</p>
+          </>
+        )}
+      </div>
+    );
+  return <Contenido datos={datos} error={error} cambiar={cambiar} recargar={recargar} />;
+}
+
+function Contenido({ datos, error, cambiar, recargar }: { datos: DatosBandeja; error: string; cambiar: Cambiar; recargar: () => Promise<void> }) {
+  const router = useRouter();
+  const { usuario, procesos, novedades, solicitudes, audiencias, cobertura, actualizando, ultimaSincronizacion } = datos;
+  const [carpeta, setCarpeta] = useState<Carpeta>("resumen");
+  const [seleccion, setSeleccion] = useState<Seleccion>(null);
+  const [busqueda, setBusqueda] = useState("");
+  const [menu, setMenu] = useState(false);
+
+  // Aviso breve cuando termina una revisión.
+  const [antes, setAntes] = useState(actualizando);
+  const [recienTerminada, setRecienTerminada] = useState(false);
+  if (antes !== actualizando) {
+    setAntes(actualizando);
+    setRecienTerminada(!actualizando);
+  }
+  useEffect(() => {
+    if (!recienTerminada) return;
+    const t = setTimeout(() => setRecienTerminada(false), 8000);
+    return () => clearTimeout(t);
+  }, [recienTerminada]);
+
+  const porId = useMemo(() => new Map(procesos.map((p) => [p.id, p])), [procesos]);
+  const nuevas = novedades.filter((n) => !n.leida);
+
+  const cambiarNovedad = (id: string, cambio: { leida?: boolean; archivada?: boolean }) =>
+    cambiar(
+      (d) => ({ ...d, novedades: d.novedades.map((n) => (n.id === id ? { ...n, ...cambio } : n)) }),
+      () => api.marcarNovedad(id, cambio)
+    );
+
+  const seleccionar = (s: Seleccion) => {
+    setSeleccion(s);
+    if (!s) return;
+    api.anotarEnBitacora(s.tipo, s.id);
+    if (s.tipo === "novedad" && !novedades.find((n) => n.id === s.id)?.leida) cambiarNovedad(s.id, { leida: true });
+  };
+
   const ctx: BandejaCtx = {
+    ...datos,
+    procesoPorId: (id) => porId.get(id)!,
     carpeta,
     irA: (c, s = null) => {
       setCarpeta(c);
@@ -96,55 +157,47 @@ export function Bandeja() {
     },
     seleccion,
     seleccionar,
-    leidas,
-    esNueva,
-    marcar,
-    marcarTodas: () => setLeidas(new Set(NOVEDADES.map((n) => n.id))),
-    archivadas,
+    marcar: (id, leida) => cambiarNovedad(id, { leida }),
+    marcarTodas: () => cambiar((d) => ({ ...d, novedades: d.novedades.map((n) => ({ ...n, leida: true })) }), api.leerTodas),
     archivar: (id, si) => {
-      setArchivadas((prev) => {
-        const s = new Set(prev);
-        if (si) s.add(id);
-        else s.delete(id);
-        return s;
-      });
-      if (si) {
-        marcar(id, true);
-        if (seleccion?.tipo === "novedad" && seleccion.id === id) setSeleccion(null);
-      }
+      cambiarNovedad(id, si ? { archivada: true, leida: true } : { archivada: false });
+      if (si && seleccion?.tipo === "novedad" && seleccion.id === id) setSeleccion(null);
     },
     busqueda,
-    solicitudesAcceso,
-    enviarSolicitudAcceso: (id) => setSolicitudesAcceso((p) => ({ ...p, [id]: AHORA.toISOString() })),
-    procesos,
-    agregarProceso: (p) => setProcesos((prev) => [p, ...prev]),
-    corridas,
-    corriendo,
-    pasoCorrida,
-    ejecutar: () => {
-      if (corriendo) return;
-      setOrigenCorrida("Manual");
-      setPasoCorrida(0);
+    confirmarSolicitudAcceso: (id) =>
+      cambiar(
+        (d) => ({ ...d, procesos: d.procesos.map((p) => (p.id === id ? { ...p, solicitudAcceso: new Date().toISOString() } : p)) }),
+        () => api.confirmarSolicitudAcceso(id)
+      ),
+    agregarProceso: async (radicado) => {
+      await api.agregarProceso(radicado);
+      await recargar();
+    },
+    ejecutar: async () => {
+      await cambiar((d) => ({ ...d, actualizando: true }), api.ejecutarCorrida);
+      await recargar();
     },
   };
 
   const conteos = useMemo(
     () => ({
       resumen: 0,
-      novedades: sinRevisar,
-      expedientes: procesos.filter((p) => (p.acceso.estado === "vencido" || p.acceso.estado === "por_vencer") && !solicitudesAcceso[p.id]).length,
-      solicitudes: SOLICITUDES.filter((s) => s.etapa < ETAPAS.length - 1).length,
-      agenda: AUDIENCIAS.filter((a) => diasHasta(a.fecha) >= 0 && diasHasta(a.fecha) <= 7).length,
+      novedades: novedades.filter((n) => !n.leida).length,
+      expedientes: procesos.filter((p) => (p.acceso.estado === "vencido" || p.acceso.estado === "por_vencer") && !p.solicitudAcceso).length,
+      solicitudes: solicitudes.filter((s) => s.etapa < ETAPAS.length - 1).length,
+      agenda: audiencias.filter((a) => diasHasta(a.fecha) >= 0 && diasHasta(a.fecha) <= 7).length,
       procesos: procesos.length,
-      cobertura: Object.values(COBERTURA).filter((c) => Object.values(c).some((r) => r.estado === "fallo" || r.estado === "tuyo")).length,
+      cobertura: Object.values(cobertura).filter((c) => Object.values(c).some((r) => r.estado === "fallo" || r.estado === "tuyo")).length,
     }),
-    [sinRevisar, procesos, solicitudesAcceso]
+    [novedades, procesos, solicitudes, audiencias, cobertura]
   );
+
+  const iniciales = (usuario.nombre ? usuario.nombre.split(" ").slice(0, 2).map((x) => x[0]).join("") : usuario.correo.slice(0, 2));
 
   // Avisos de la campana: novedades sin revisar y accesos vencidos o por vencer.
   const avisos = [
     ...procesos
-      .filter((p) => (p.acceso.estado === "vencido" || p.acceso.estado === "por_vencer") && !solicitudesAcceso[p.id])
+      .filter((p) => (p.acceso.estado === "vencido" || p.acceso.estado === "por_vencer") && !p.solicitudAcceso)
       .sort((a, b) => a.acceso.vence!.localeCompare(b.acceso.vence!))
       .map((p) => ({
         clave: `a-${p.id}`,
@@ -154,15 +207,20 @@ export function Bandeja() {
         cuando: diaMes(p.acceso.vence!),
         ir: () => ctx.irA("expedientes", { tipo: "proceso", id: p.id }),
       })),
-    ...NOVEDADES.filter((n) => esNueva(n.id)).map((n) => ({
+    ...nuevas.map((n) => ({
       clave: `n-${n.id}`,
       tono: "bg-primary",
       titulo: `${n.tipo} · ${n.fuente}`,
-      detalle: procesos.find((p) => p.id === n.procesoId)?.despacho ?? "",
+      detalle: ctx.procesoPorId(n.procesoId).despacho,
       cuando: diaMes(n.fecha),
       ir: () => ctx.irA("novedades", { tipo: "novedad", id: n.id }),
     })),
   ];
+
+  const textoRevision = ultimaSincronizacion && diaYHora(ultimaSincronizacion);
+  const ids = Object.keys(cobertura);
+  const faltan = ids.filter((id) => Object.values(cobertura[id]).some((r) => r.estado === "pend")).length;
+  const conFallo = ids.filter((id) => Object.values(cobertura[id]).some((r) => r.estado === "fallo")).length;
 
   const lista = {
     novedades: <NovedadesVista />,
@@ -212,13 +270,13 @@ export function Bandeja() {
               className="hidden items-center gap-1.5 rounded-md px-2 py-1 text-xs text-primary-foreground/80 hover:bg-white/10 hover:text-primary-foreground lg:flex"
               title="Última vez que se consultaron las fuentes de tus procesos"
             >
-              {corriendo ? (
+              {actualizando ? (
                 <>
                   <Loader2 className="size-3.5 animate-spin" /> Actualizando procesos…
                 </>
               ) : (
                 <>
-                  <RefreshCw className="size-3.5" /> Procesos actualizados hoy a las {hora(corridas[0].inicio)}
+                  <RefreshCw className="size-3.5" /> {ultimaSincronizacion ? `Última revisión: ${textoRevision}` : "Aún no se han revisado las fuentes"}
                 </>
               )}
             </button>
@@ -265,19 +323,19 @@ export function Bandeja() {
             <DropdownMenu>
               <DropdownMenuTrigger className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-white/50" aria-label="Cuenta">
                 <Avatar className="size-9">
-                  <AvatarFallback className="bg-white text-xs font-semibold text-primary">LR</AvatarFallback>
+                  <AvatarFallback className="bg-white text-xs font-semibold text-primary uppercase">{iniciales}</AvatarFallback>
                 </Avatar>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-64">
                 <DropdownMenuGroup>
                   <DropdownMenuLabel>
-                    <p className="text-sm font-medium text-foreground">{USUARIO.nombre}</p>
-                    <p className="text-xs font-normal">{USUARIO.correo}</p>
-                    <p className="text-xs font-normal">{USUARIO.tarjeta}</p>
+                    {usuario.nombre && <p className="text-sm font-medium text-foreground">{usuario.nombre}</p>}
+                    <p className="text-xs font-normal break-all">{usuario.correo}</p>
+                    {usuario.tarjeta && <p className="text-xs font-normal">{usuario.tarjeta}</p>}
                   </DropdownMenuLabel>
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => router.push("/")}>
+                <DropdownMenuItem onClick={() => api.salir().then(() => router.push("/"))}>
                   <LogOut /> Cerrar sesión
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -285,21 +343,36 @@ export function Bandeja() {
           </div>
         </header>
 
-        {(corriendo || actualizado) && (
+        {error && (
+          <div role="alert" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b bg-amber-50 px-4 py-2 text-xs text-amber-900 md:px-6">
+            <TriangleAlert className="size-3.5" /> {error} Estás viendo lo último que se cargó.
+            <button onClick={recargar} className="font-semibold underline-offset-2 hover:underline">
+              Reintentar
+            </button>
+          </div>
+        )}
+        {(actualizando || recienTerminada) && (
           <div role="status" className="relative shrink-0 border-b bg-muted/60 px-4 py-2 text-xs md:px-6">
-            {corriendo ? (
+            {actualizando ? (
               <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
                 <Loader2 className="size-3.5 animate-spin text-primary" />
-                <span className="text-foreground">Mostrando lo guardado de la corrida de las {hora(CORRIDAS[0].inicio)}</span>
-                Actualizando tus procesos en segundo plano: {PASOS_CORRIDA[pasoCorrida].split(":")[0].toLowerCase()} ({pasoCorrida + 1} de {PASOS_CORRIDA.length}). Puedes seguir trabajando.
+                <span className="text-foreground">{textoRevision ? `Mostrando lo guardado de la última revisión (${textoRevision})` : "Primera revisión de tus procesos"}</span>
+                {faltan > 0 ? `Revisando las fuentes: ${ids.length - faltan} de ${ids.length} procesos listos.` : "Revisando las fuentes."} Puedes seguir trabajando.
+              </span>
+            ) : conFallo > 0 ? (
+              <span className="flex items-center gap-2 text-amber-900">
+                <TriangleAlert className="size-3.5" /> Revisión terminada, pero en {conFallo} {conFallo === 1 ? "proceso" : "procesos"} no respondieron todas las fuentes.
+                <button onClick={() => ctx.irA("cobertura")} className="font-semibold underline-offset-2 hover:underline">
+                  Ver cuáles
+                </button>
               </span>
             ) : (
               <span className="flex items-center gap-2 text-emerald-800">
                 <Check className="size-3.5" /> Procesos actualizados. La bandeja ya muestra lo último de las fuentes.
               </span>
             )}
-            {corriendo && (
-              <span className="absolute bottom-0 left-0 h-0.5 bg-primary transition-all duration-700" style={{ width: `${((pasoCorrida + 1) / PASOS_CORRIDA.length) * 100}%` }} />
+            {actualizando && faltan > 0 && (
+              <span className="absolute bottom-0 left-0 h-0.5 bg-primary transition-all duration-700" style={{ width: `${((ids.length - faltan) / ids.length) * 100}%` }} />
             )}
           </div>
         )}

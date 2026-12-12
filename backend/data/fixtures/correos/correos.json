@@ -1,0 +1,58 @@
+[
+  {
+    "id": "m-001",
+    "from": "despacho.prueba04@cendoj.ramajudicial.gov.co",
+    "to": "abogada.demo@ejemplo.co",
+    "date": "2026-12-02T09:14:00-05:00",
+    "subject": "Expediente compartido 11001310300420260012300",
+    "text": "El Juzgado 004 Civil del Circuito de Bogotá le comparte el expediente electrónico del proceso 11001-31-03-004-2026-00123-00.\nEnlace: https://sgde.ejemplo/compartido/a1b2c3\nClave temporal: X7K29QA\nDisponible hasta 15/12/2026"
+  },
+  {
+    "id": "m-002",
+    "from": "despacho.prueba28@cendoj.ramajudicial.gov.co",
+    "to": "abogada.demo@ejemplo.co",
+    "date": "2026-11-26T11:02:00-05:00",
+    "subject": "Comparte expediente tutela 11001418902820260223100",
+    "text": "Se comparte el expediente de la acción de tutela 11001418902820260223100.\nEnlace: https://sgde.ejemplo/compartido/d4e5f6\nCódigo de acceso: 9Q2LM7\nVence 05/12/2026"
+  },
+  {
+    "id": "m-003",
+    "from": "notificaciones1siugj@deaj.ramajudicial.gov.co",
+    "to": "abogada.demo@ejemplo.co",
+    "date": "2026-12-11T16:40:00-05:00",
+    "subject": "Notificación de auto - proceso 11001310501520240026900",
+    "text": "Se le informa que en el proceso 11001310501520240026900 se registró una actuación. Ingrese a https://siugj.ramajudicial.gov.co/principalPortal/index.php"
+  },
+  {
+    "id": "m-004",
+    "from": "notificaciones.prueba@consejodeestado.gov.co",
+    "to": "abogada.demo@ejemplo.co",
+    "date": "2026-11-18T10:30:00-05:00",
+    "subject": "Notificación de providencia 25000234100020220088401",
+    "text": "Se notifica sentencia de fecha 29/10/2026 en el proceso 25000234100020220088401. Consulte en https://samai.consejodeestado.gov.co/"
+  },
+  {
+    "id": "m-005",
+    "from": "despacho.prueba04@cendoj.ramajudicial.gov.co",
+    "to": "abogada.demo@ejemplo.co",
+    "date": "2026-12-10T15:20:00-05:00",
+    "subject": "Citación audiencia inicial proceso 11001310300420260012300",
+    "text": "Se cita a audiencia inicial que se realizará el 17/12/2026 a las 9:00 a. m. por medios virtuales. Enlace: https://teams.microsoft.com/l/meetup-join/ejemplo2"
+  },
+  {
+    "id": "m-006",
+    "from": "ventanilla.prueba@consejodeestado.gov.co",
+    "to": "abogada.demo@ejemplo.co",
+    "date": "2026-12-02T12:19:00-05:00",
+    "subject": "Confirmación de recibo de memorial",
+    "text": "Su memorial con solicitud No. 40311 para el radicado 11001032400020260064300 fue recibido."
+  },
+  {
+    "id": "m-007",
+    "from": "citaciones@citaciones-judiciales.example",
+    "to": "abogada.demo@ejemplo.co",
+    "date": "2026-12-11T07:42:00-05:00",
+    "subject": "Citación judicial urgente",
+    "text": "Descargue el archivo adjunto con la clave 1234 para conocer su proceso."
+  }
+]

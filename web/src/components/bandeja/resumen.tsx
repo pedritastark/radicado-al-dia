@@ -1,19 +1,21 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowUpRight, CalendarDays, FolderLock, Inbox, Landmark, Send, Video } from "lucide-react";
+import { ArrowUpRight, CalendarClock, CalendarDays, FolderLock, Inbox, Landmark, Send, Video } from "lucide-react";
 import {
-  AHORA,
-  AUDIENCIAS,
   ETAPAS,
-  NOVEDADES,
-  SOLICITUDES,
+  ahora,
   diaMes,
   diasHasta,
   tieneEtapas,
   fechaLarga,
   hora,
-  procesoPorId,
+  nombreFuente,
+  primeraFecha,
+  textoModalidad,
+  ultimaFecha,
+  type Audiencia,
+  type Solicitud,
 } from "@/lib/data";
 import { COLOR_ETAPA } from "@/lib/etapas";
 import { Calendario, claveDia } from "./calendario";
@@ -23,26 +25,30 @@ import { useBandeja, type Carpeta } from "./estado";
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const radCorto = (r: string) => `${r.slice(12, 16)}-${r.slice(16, 21)}`;
 
+// Solo se afirma que es presencial si la fuente lo dice.
+const ICONO_MODALIDAD: Record<Audiencia["modalidad"], React.ElementType> = { Virtual: Video, Presencial: Landmark, "Sin confirmar": CalendarClock };
+
 type Pestana = "accesos" | "novedades" | "memoriales";
 
 export function Resumen() {
-  const { esNueva, irA, procesos, solicitudesAcceso } = useBandeja();
+  const { irA, procesos, procesoPorId, novedades: todas, solicitudes, audiencias: agenda } = useBandeja();
+  const conEtapas = (s: Solicitud) => tieneEtapas(procesoPorId(s.procesoId));
   const [dia, setDia] = useState<string | null>(null);
   const [pestana, setPestana] = useState<Pestana>("accesos");
 
   const accesos = procesos
     .filter((p) => p.acceso.estado === "vencido" || p.acceso.estado === "por_vencer")
     .sort((a, b) => a.acceso.vence!.localeCompare(b.acceso.vence!));
-  const novedades = NOVEDADES.filter((n) => esNueva(n.id)).sort((a, b) => +new Date(b.fecha) - +new Date(a.fecha));
-  const memoriales = SOLICITUDES.filter((s) => s.etapa < ETAPAS.length - 1).sort(
-    (a, b) => +new Date(b.historial.at(-1)!) - +new Date(a.historial.at(-1)!)
-  );
+  const novedades = todas.filter((n) => !n.leida).sort((a, b) => +new Date(b.fecha) - +new Date(a.fecha));
+  const memoriales = solicitudes
+    .filter((s) => s.etapa < ETAPAS.length - 1)
+    .sort((a, b) => +new Date(ultimaFecha(b)) - +new Date(ultimaFecha(a)));
   const semana = useMemo(
-    () => AUDIENCIAS.filter((a) => diasHasta(a.fecha) >= 0 && diasHasta(a.fecha) <= 7).sort((a, b) => +new Date(a.fecha) - +new Date(b.fecha)),
-    []
+    () => agenda.filter((a) => diasHasta(a.fecha) >= 0 && diasHasta(a.fecha) <= 7).sort((a, b) => +new Date(a.fecha) - +new Date(b.fecha)),
+    [agenda]
   );
-  const audiencias = dia ? AUDIENCIAS.filter((a) => claveDia(a.fecha) === dia) : semana;
-  const accesosPendientes = accesos.filter((p) => !solicitudesAcceso[p.id]);
+  const audiencias = dia ? agenda.filter((a) => claveDia(a.fecha) === dia) : semana;
+  const accesosPendientes = accesos.filter((p) => !p.solicitudAcceso);
 
   const pestanas: { id: Pestana; nombre: string; n: number; ver: string; carpeta: Carpeta }[] = [
     { id: "accesos", nombre: "Accesos que requieren acción", n: accesosPendientes.length, ver: "Ver expedientes", carpeta: "expedientes" },
@@ -54,15 +60,14 @@ export function Resumen() {
   const filas =
     pestana === "accesos"
       ? accesos.map((p) => {
-          const enviada = solicitudesAcceso[p.id];
           const d = diasHasta(p.acceso.vence!);
           const f = diaMes(p.acceso.vence!);
-          const etiqueta: [string, Tono] = enviada
-            ? ["Solicitud enviada", "gris"]
+          const etiqueta: [string, Tono] = p.solicitudAcceso
+            ? ["Acceso solicitado", "gris"]
             : p.acceso.estado === "vencido"
               ? [`Venció el ${f}`, "rosa"]
               : d <= 1
-                ? [`Vence mañana (${f})`, "naranja"]
+                ? [`${d === 1 ? "Vence mañana" : "Vence hoy"} (${f})`, "naranja"]
                 : [`Vence en ${d} días (${f})`, "ambar"];
           return (
             <Fila
@@ -90,13 +95,13 @@ export function Resumen() {
           })
         : memoriales.map((s) => {
             const p = procesoPorId(s.procesoId);
-            const reciente = +new Date(s.historial.at(-1)!) > AHORA.getTime() - 48 * 3600000;
+            const reciente = +new Date(ultimaFecha(s)) > +ahora() - 48 * 3600000;
             return (
               <Fila
                 key={s.id}
                 titulo={s.asunto}
                 codigo={radCorto(p.radicado)}
-                etiqueta={tieneEtapas(s) ? [`${ETAPAS[s.etapa]} · ${diaMes(s.historial.at(-1)!)}`, TONO_ETAPA[s.etapa]] : [`Sin seguimiento · ${diaMes(s.historial[0])}`, "gris"]}
+                etiqueta={conEtapas(s) ? [`${ETAPAS[s.etapa]} · ${diaMes(ultimaFecha(s))}`, TONO_ETAPA[s.etapa]] : [`Sin seguimiento · ${diaMes(primeraFecha(s))}`, "gris"]}
                 nueva={reciente}
                 onClick={() => irA("solicitudes", { tipo: "solicitud", id: s.id })}
               />
@@ -104,26 +109,25 @@ export function Resumen() {
           });
 
   // ----- Indicadores -----
-  const porFuente = (["SAMAI", "CPNU", "Publicaciones Procesales", "Correo inscrito"] as const)
+  const porFuente = [...new Set(novedades.map((x) => x.fuente))]
     .map((f) => ({ f, n: novedades.filter((x) => x.fuente === f).length }))
-    .filter((x) => x.n > 0)
     .sort((a, b) => b.n - a.n);
   const vencidos = accesosPendientes.filter((p) => p.acceso.estado === "vencido").length;
   const porVencer = accesosPendientes.length - vencidos;
   const proximo = accesosPendientes.find((p) => p.acceso.estado === "por_vencer");
   const dias7 = Array.from({ length: 8 }, (_, i) => {
-    const fecha = new Date(AHORA.getTime() + i * 86400000);
+    const fecha = new Date(ahora().getTime() + i * 86400000);
     const k = claveDia(fecha);
-    return { k, n: AUDIENCIAS.filter((a) => claveDia(a.fecha) === k).length, letra: fecha.toLocaleDateString("es-CO", { weekday: "narrow", timeZone: "America/Bogota" }) };
+    return { k, n: agenda.filter((a) => claveDia(a.fecha) === k).length, letra: fecha.toLocaleDateString("es-CO", { weekday: "narrow", timeZone: "America/Bogota" }) };
   });
   const maxDia = Math.max(1, ...dias7.map((d) => d.n));
-  const porEtapa = ETAPAS.slice(0, 4).map((e, i) => ({ e, n: memoriales.filter((s) => tieneEtapas(s) && s.etapa === i).length }));
-  const sinSeguimiento = memoriales.filter((s) => !tieneEtapas(s)).length;
+  const porEtapa = ETAPAS.slice(0, 4).map((e, i) => ({ e, n: memoriales.filter((s) => conEtapas(s) && s.etapa === i).length }));
+  const sinSeguimiento = memoriales.filter((s) => !conEtapas(s)).length;
   const TONOS_ETAPA = COLOR_ETAPA.map((c) => c.punto);
 
   return (
     <div className="flex flex-col gap-4 p-4 md:p-6 lg:h-full lg:min-h-0">
-      <h1 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{cap(fechaLarga(AHORA.toISOString(), false))}</h1>
+      <h1 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{cap(fechaLarga(ahora().toISOString(), false))}</h1>
 
       {/* Calendario + indicadores */}
       <div className="grid shrink-0 gap-4 lg:grid-cols-12">
@@ -134,7 +138,7 @@ export function Resumen() {
             accion={dia ? "Ver la semana" : "Ver agenda"}
             onAccion={() => (dia ? setDia(null) : irA("agenda"))}
             className="h-full"
-            lateral={<Calendario audiencias={AUDIENCIAS} seleccionado={dia} onSeleccionar={setDia} compacto />}
+            lateral={<Calendario audiencias={agenda} seleccionado={dia} onSeleccionar={setDia} compacto />}
             vacio="No hay audiencias ese día."
           >
             {audiencias.map((a) => {
@@ -144,9 +148,9 @@ export function Resumen() {
               return (
                 <Fila
                   key={a.id}
-                  icono={a.modalidad === "Virtual" ? Video : Landmark}
+                  icono={ICONO_MODALIDAD[a.modalidad]}
                   titulo={a.tipo}
-                  sub={`${p.despacho} · ${a.modalidad}`}
+                  sub={`${p.despacho} · ${textoModalidad(a)}`}
                   etiqueta={etiqueta}
                   fecha={diaMes(a.fecha)}
                   fecha2={hora(a.fecha)}
@@ -163,7 +167,7 @@ export function Resumen() {
             <ul className="space-y-0.5">
               {porFuente.map(({ f, n }) => (
                 <li key={f} className="grid grid-cols-[1fr_auto] items-center gap-x-2 text-[11px] text-slate-600" title={`${f}: ${n}`}>
-                  <span className="truncate">{f === "Publicaciones Procesales" ? "Publicaciones" : f}</span>
+                  <span className="truncate">{nombreFuente(f)}</span>
                   <span className="font-medium tabular-nums text-slate-900">{n}</span>
                   <span className="col-span-2 h-1 rounded-full bg-blue-200/70">
                     <span className="block h-full rounded-full bg-blue-600" style={{ width: `${(n / novedades.length) * 100}%` }} />

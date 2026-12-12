@@ -1,0 +1,141 @@
+import { config } from '../config.js';
+import { db, nuevoId, ahora, registrar } from '../db/index.js';
+import { hoyBogota } from '../domain/fechas.js';
+import type { EstadoCobertura, Fuente, Proceso } from '../domain/tipos.js';
+import type { ConectorNovedades } from '../connectors/tipos.js';
+import { cromaCpnu } from '../connectors/croma/cpnu.js';
+import { cromaSamai } from '../connectors/croma/samai.js';
+import { cpnuDirecto } from '../connectors/cpnu-directo.js';
+import { publicacionesProcesales } from '../connectors/publicaciones.js';
+import { leerMockCe } from '../connectors/mock-ce.js';
+import { procesarBuzon, type ResumenCorreos } from '../correo/procesar.js';
+import { asegurarProceso, completarDespachos, procesosDe } from './procesos.js';
+import { guardarEvento, guardarResultado } from './novedades.js';
+
+// Conectores activos. La CPNU se consulta por su API pública; en modo fixtures se leen los datos guardados, sin red.
+function conectores(): ConectorNovedades[] {
+  return [config.modoDatos === 'vivo' && config.cpnuDirecta.activa ? cpnuDirecto : cromaCpnu, cromaSamai, publicacionesProcesales];
+}
+
+function cobertura(usuarioId: string, radicado: string, fuente: Fuente, estado: EstadoCobertura, detalle: string | null = null) {
+  db.prepare(`INSERT INTO cobertura (usuario_id, radicado, fuente, dia, estado, detalle, actualizado) VALUES (?,?,?,?,?,?,?)
+    ON CONFLICT (usuario_id, radicado, fuente, dia) DO UPDATE SET
+      estado = CASE WHEN cobertura.estado = 'ok' THEN 'ok' ELSE excluded.estado END,
+      detalle = CASE WHEN cobertura.estado = 'ok' THEN cobertura.detalle ELSE excluded.detalle END,
+      actualizado = excluded.actualizado`).run(usuarioId, radicado, fuente, hoyBogota(), estado, detalle, ahora());
+}
+
+export interface ResultadoCorrida {
+  omitida?: string;
+  correos?: ResumenCorreos;
+  procesos: number;
+  novedades: number;
+  revisados?: number; // procesos en que respondieron todas sus fuentes
+  fallos?: number;
+  porFuente: Record<string, { ok: number; fallo: number; na: number; nuevas: number }>;
+}
+
+// De los correos bloqueados solo se guarda cuántos fueron: pueden ser personales y no van a la base.
+const paraGuardar = (r: ResultadoCorrida) => ({ ...r, correos: r.correos && { ...r.correos, bloqueados: r.correos.bloqueados.length } });
+
+// Volver a entrar no repite la corrida: cada proceso consultado gasta créditos de Croma.
+export function actualizadoHacePoco(usuarioId: string, minutos = 30): boolean {
+  const desde = new Date(Date.now() - minutos * 60_000).toISOString();
+  return Boolean(db.prepare("SELECT 1 FROM corridas WHERE usuario_id = ? AND estado = 'terminada' AND modo != 'agregar' AND fin > ?").get(usuarioId, desde));
+}
+
+// Corrida por detrás: la pantalla muestra lo guardado y consulta el avance en el tablero.
+// Con un radicado revisa solo ese proceso (modo "agregar"): no cuenta como revisión del día.
+export function iniciarCorrida(usuarioId: string, modo: string, soloRadicado?: string) {
+  ejecutarCorrida(usuarioId, modo, soloRadicado).then((r) => {
+    // Si había otra corrida en curso, el proceso recién agregado espera su turno.
+    if (r.omitida && soloRadicado) setTimeout(() => iniciarCorrida(usuarioId, modo, soloRadicado), 20_000).unref();
+  }).catch((e) => console.error(`Corrida ${modo} falló:`, e));
+}
+
+export async function ejecutarCorrida(usuarioId: string, modo = 'completa', soloRadicado?: string): Promise<ResultadoCorrida> {
+  // Candado: no dos corridas a la vez para el mismo usuario.
+  const limite = new Date(Date.now() - config.programacion.candadoMinutos * 60_000).toISOString();
+  const activa = db.prepare("SELECT id FROM corridas WHERE usuario_id = ? AND estado = 'corriendo' AND inicio > ?").get(usuarioId, limite);
+  if (activa) return { omitida: 'ya hay una corrida en curso', procesos: 0, novedades: 0, porFuente: {} };
+
+  const idCorrida = nuevoId();
+  db.prepare('INSERT INTO corridas (id, usuario_id, modo, inicio, estado) VALUES (?,?,?,?,?)').run(idCorrida, usuarioId, modo, ahora(), 'corriendo');
+  const usuario = db.prepare('SELECT correo, nombre FROM usuarios WHERE id = ?').get(usuarioId) as any;
+  const res: ResultadoCorrida = { procesos: 0, novedades: 0, porFuente: {} };
+
+  try {
+    if (!soloRadicado) {
+      // 1. Buzón: accesos, citaciones, acuses y notificaciones; también agrega radicados nuevos.
+      res.correos = await procesarBuzon(usuarioId);
+
+      // 2. API mock del Consejo de Estado: procesos, actuaciones, solicitudes y audiencias.
+      await ingerirMockCe(usuarioId, usuario.correo);
+    }
+
+    // 3. Novedades por conector, con fila de control por proceso.
+    const misProcesos = () => procesosDe(usuarioId).filter((p) => !soloRadicado || p.radicado === soloRadicado);
+    let procesos = misProcesos();
+    res.procesos = procesos.length;
+    for (const c of conectores()) {
+      procesos = misProcesos(); // la CPNU puede haber actualizado el despacho o la reserva
+      const est = (res.porFuente[c.fuente] = { ok: 0, fallo: 0, na: 0, nuevas: 0 });
+      const aplicables = procesos.filter((p) => c.aplica(p));
+      for (const p of procesos.filter((p) => !c.aplica(p))) cobertura(usuarioId, p.radicado, c.fuente, 'na');
+      for (const p of aplicables) cobertura(usuarioId, p.radicado, c.fuente, 'pend');
+      const resultados = await c.consultar(aplicables);
+      for (const r of resultados) {
+        if (r.estado === 'ok') {
+          const n = guardarResultado(usuarioId, c.fuente, r, usuario.nombre);
+          est.ok++; est.nuevas += n; res.novedades += n;
+          cobertura(usuarioId, r.radicado, c.fuente, 'ok', r.detalle ?? (n ? `${n} novedades` : 'sin novedades'));
+        } else if (r.estado === 'no_encontrado') {
+          est.na++;
+          const p = procesos.find((x) => x.radicado === r.radicado);
+          const detalle = p?.jurisdiccion === 'laboral_siugj' ? 'No está en la CPNU: probablemente en SIUGJ (novedades solo por correo)' : 'Esta fuente no tiene el radicado';
+          cobertura(usuarioId, r.radicado, c.fuente, p?.jurisdiccion === 'laboral_siugj' ? 'falta' : 'na', detalle);
+        } else {
+          est.fallo++;
+          cobertura(usuarioId, r.radicado, c.fuente, 'fallo', r.detalle.slice(0, 200));
+        }
+      }
+    }
+    // 4. Procesos de SIUGJ: su única fuente es el correo.
+    for (const p of procesos.filter((p: Proceso) => p.jurisdiccion === 'laboral_siugj')) {
+      cobertura(usuarioId, p.radicado, 'siugj', 'falta', 'SIUGJ no tiene API: novedades por los correos de notificación');
+    }
+    // 5. Ciudad y correo de los juzgados nuevos, del directorio oficial.
+    await completarDespachos(usuarioId, procesos);
+
+    Object.assign(res, contarRevisados(usuarioId, procesos));
+    db.prepare('UPDATE corridas SET fin = ?, estado = ?, resumen = ? WHERE id = ?').run(ahora(), 'terminada', JSON.stringify(paraGuardar(res)), idCorrida);
+  } catch (e) {
+    db.prepare('UPDATE corridas SET fin = ?, estado = ?, resumen = ? WHERE id = ?').run(ahora(), 'fallida', String(e), idCorrida);
+    throw e;
+  }
+  registrar(usuarioId, 'corrida', { modo, procesos: res.procesos, novedades: res.novedades });
+  return res;
+}
+
+function contarRevisados(usuarioId: string, procesos: Proceso[]) {
+  const mios = new Set(procesos.map((p) => p.radicado));
+  const filas = (db.prepare('SELECT radicado, estado FROM cobertura WHERE usuario_id = ? AND dia = ?').all(usuarioId, hoyBogota()) as { radicado: string; estado: EstadoCobertura }[])
+    .filter((f) => mios.has(f.radicado));
+  const conFalla = new Set(filas.filter((f) => f.estado === 'fallo').map((f) => f.radicado));
+  const conRespuesta = new Set(filas.filter((f) => f.estado === 'ok').map((f) => f.radicado));
+  return { revisados: [...conRespuesta].filter((r) => !conFalla.has(r)).length, fallos: filas.filter((f) => f.estado === 'fallo').length };
+}
+
+async function ingerirMockCe(usuarioId: string, correo: string) {
+  let datos;
+  try { datos = await leerMockCe(correo); } catch { return; }
+  for (const p of datos.procesos) asegurarProceso(usuarioId, p.radicado, 'mock_ce');
+  for (const a of datos.actuaciones) {
+    guardarEvento(usuarioId, { radicado: a.radicado, fuente: 'mock_ce', idExterno: a.id, tipo: a.tipo, fecha: a.fecha, urlFuente: a.url ?? null });
+  }
+  const insAud = db.prepare(`INSERT OR IGNORE INTO audiencias (id, usuario_id, radicado, fecha_hora, tipo, enlace, fuente, id_externo) VALUES (?,?,?,?,?,?,?,?)`);
+  for (const a of datos.audiencias) insAud.run(nuevoId(), usuarioId, a.radicado, a.fechaHora, a.tipo ?? null, a.enlace ?? null, 'mock_ce', a.id);
+  db.prepare("DELETE FROM solicitudes WHERE usuario_id = ? AND fuente = 'mock_ce'").run(usuarioId);
+  const insSol = db.prepare(`INSERT INTO solicitudes (id, usuario_id, radicado, numero, etapa, fechas, fuente, actualizado) VALUES (?,?,?,?,?,?,?,?)`);
+  for (const s of datos.solicitudes) insSol.run(nuevoId(), usuarioId, s.radicado, s.numero ?? s.id, s.etapa, JSON.stringify(s.fechas), 'mock_ce', ahora());
+}

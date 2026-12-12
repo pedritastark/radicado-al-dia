@@ -1,0 +1,69 @@
+{
+  "found": true,
+  "registration_number": "11001310300420260012300",
+  "cases": [
+    {
+      "id": 900000001,
+      "court": "JUZGADO 004 CIVIL DEL CIRCUITO DE BOGOTÁ",
+      "court_code": "110013103004",
+      "proceeding_class": "Verbal",
+      "is_private": false,
+      "last_action_date": "2026-12-10"
+    }
+  ],
+  "primary_case": {
+    "id": 900000001
+  },
+  "actions": [
+    {
+      "id": 900000105,
+      "sequence": 5,
+      "action_date": "2026-12-10",
+      "action_type": "Auto fija fecha audiencia",
+      "note": "Se fija audiencia inicial para el 17 de diciembre de 2026 a las 9:00 a. m.",
+      "start_date": null,
+      "end_date": null,
+      "has_documents": true
+    },
+    {
+      "id": 900000104,
+      "sequence": 4,
+      "action_date": "2026-12-09",
+      "action_type": "Fijacion estado",
+      "note": "Actuación registrada el 09/12/2026",
+      "start_date": "2026-12-10",
+      "end_date": "2026-12-10",
+      "has_documents": false
+    },
+    {
+      "id": 900000103,
+      "sequence": 3,
+      "action_date": "2026-11-20",
+      "action_type": "Recepción memorial",
+      "note": "Contestación de la demanda",
+      "start_date": null,
+      "end_date": null,
+      "has_documents": true
+    },
+    {
+      "id": 900000102,
+      "sequence": 2,
+      "action_date": "2026-03-02",
+      "action_type": "Auto admite demanda",
+      "note": "Se admite la demanda verbal",
+      "start_date": null,
+      "end_date": null,
+      "has_documents": true
+    },
+    {
+      "id": 900000101,
+      "sequence": 1,
+      "action_date": "2026-02-10",
+      "action_type": "Radicación de Proceso",
+      "note": "Actuación de Radicación de Proceso",
+      "start_date": null,
+      "end_date": null,
+      "has_documents": false
+    }
+  ]
+}

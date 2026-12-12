@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { ArrowDownUp, Bot, Landmark, Lock, User } from "lucide-react";
-import { AHORA, AUDIENCIAS, ETAPAS, NOVEDADES, SOLICITUDES, USUARIO, diaMes, fechaLarga, hora, tieneEtapas, type Proceso } from "@/lib/data";
+import { ETAPAS, MEDIOS, ahora, diaMes, fechaLarga, hora, nombreCorto, textoModalidad, tieneEtapas, type Proceso } from "@/lib/data";
 import { useBandeja, type Seleccion } from "./estado";
 
 type Actor = "despacho" | "tu" | "sistema";
@@ -45,49 +45,45 @@ function sellar(eventos: Evento[]) {
  * y lo que registró el sistema. Es de solo adición: ninguna entrada se edita ni se borra.
  */
 export function LineaDeTiempo({ proceso: p }: { proceso: Proceso }) {
-  const { solicitudesAcceso, leidas, archivadas, corridas, seleccionar } = useBandeja();
+  const { usuario, novedades, solicitudes, audiencias, cobertura, ultimaSincronizacion, seleccionar } = useBandeja();
   const [filtro, setFiltro] = useState<Actor | "todo">("todo");
   const [recientes, setRecientes] = useState(true);
 
   const eventos = useMemo<Evento[]>(() => {
     const ev: Evento[] = [];
-    const yo = USUARIO.nombre.split(" ").slice(0, 2).join(" ");
+    const yo = nombreCorto(usuario);
 
     if (p.acceso.compartido)
-      ev.push({ clave: "compartido", fecha: p.acceso.compartido, actor: "despacho", quien: p.despacho, texto: "Compartió el expediente digital (SGDE) a tu correo inscrito", fuente: "Correo inscrito" });
-    if (p.acceso.compartido)
-      ev.push({ clave: "asociado", fecha: new Date(+new Date(p.acceso.compartido) + 6 * 60000).toISOString(), actor: "sistema", quien: "Radicado Al Día", texto: `Asoció el enlace al radicado y registró su vencimiento${p.acceso.vence ? ` (${diaMes(p.acceso.vence)})` : ""}` });
+      ev.push({ clave: "compartido", fecha: p.acceso.compartido, actor: "despacho", quien: p.despacho, texto: `Compartió el expediente digital (SGDE) a tu correo inscrito${p.acceso.vence ? `, con acceso hasta el ${diaMes(p.acceso.vence)}` : ""}`, fuente: "Correo inscrito" });
     if (p.acceso.estado === "vencido" && p.acceso.vence)
       ev.push({ clave: "vencio", fecha: p.acceso.vence, actor: "sistema", quien: "Radicado Al Día", texto: "El enlace del expediente venció" });
 
-    for (const n of NOVEDADES.filter((x) => x.procesoId === p.id)) {
-      ev.push({ clave: `n-${n.id}`, fecha: n.fecha, actor: "despacho", quien: p.despacho, texto: `${n.tipo}${n.documento && n.documento.estado !== "pendiente" ? " · tiene documento" : ""}`, soloFecha: true, fuente: [n.fuente, ...(n.tambienEn ?? [])].join(" y "), ir: { tipo: "novedad", id: n.id } });
-      if (leidas.has(n.id) || n.leida)
-        ev.push({ clave: `l-${n.id}`, fecha: n.leida ? new Date(+new Date(n.fecha) + 3 * 3600000).toISOString() : AHORA.toISOString(), actor: "tu", quien: yo, texto: `Revisó la novedad (${n.tipo.toLowerCase()})` });
-      if (archivadas.has(n.id)) ev.push({ clave: `a-${n.id}`, fecha: AHORA.toISOString(), actor: "tu", quien: yo, texto: `Marcó como lista la novedad (${n.tipo.toLowerCase()})` });
+    for (const n of novedades.filter((x) => x.procesoId === p.id))
+      ev.push({ clave: `n-${n.id}`, fecha: n.fecha, actor: "despacho", quien: p.despacho, texto: `${n.tipo}${n.documento ? " · tiene documento" : ""}`, soloFecha: true, fuente: [n.fuente, ...(n.tambienEn ?? [])].join(" y "), ir: { tipo: "novedad", id: n.id } });
+
+    for (const s of solicitudes.filter((x) => x.procesoId === p.id)) {
+      const base = { soloFecha: true, fuente: s.canal, ir: { tipo: "solicitud" as const, id: s.id } };
+      s.historial.forEach((f, i) => {
+        // Fuera de SAMAI solo sabemos que se radicó: no hay etapas. Y una etapa puede no tener fecha.
+        if (!f || (i > 0 && !tieneEtapas(p))) return;
+        // Un memorial del proceso puede ser de cualquiera de las partes: solo es tuyo si el acuse llegó a tu correo.
+        if (i === 0 && s.canal === "Correo inscrito") ev.push({ ...base, clave: `s-${s.id}-0`, fecha: f, actor: "tu", quien: yo, texto: `Radicó: ${s.asunto}` });
+        else ev.push({ ...base, clave: `s-${s.id}-${i}`, fecha: f, actor: "despacho", quien: p.despacho, texto: `${s.asunto}: ${ETAPAS[i].toLowerCase()}` });
+      });
     }
 
-    for (const s of SOLICITUDES.filter((x) => x.procesoId === p.id)) {
-      // Fuera de SAMAI solo sabemos que se radicó: no hay etapas.
-      (tieneEtapas(s) ? s.historial : s.historial.slice(0, 1)).forEach((f, i) =>
-        ev.push(
-          i === 0
-            ? { clave: `s-${s.id}-0`, fecha: f, actor: "tu", quien: yo, texto: `Radicó el memorial "${s.asunto}"`, fuente: s.canal, ir: { tipo: "solicitud", id: s.id } }
-            : { clave: `s-${s.id}-${i}`, fecha: f, actor: "despacho", quien: p.despacho, texto: `El memorial "${s.asunto}" pasó a ${ETAPAS[i].toLowerCase()}`, fuente: s.canal, ir: { tipo: "solicitud", id: s.id } }
-        )
-      );
-    }
+    for (const a of audiencias.filter((x) => x.procesoId === p.id))
+      ev.push({ clave: `au-${a.id}`, fecha: a.fecha, actor: "despacho", quien: p.despacho, texto: `${a.tipo} · ${textoModalidad(a).toLowerCase()}`, fuente: a.fuente, futuro: +new Date(a.fecha) > +ahora(), ir: { tipo: "audiencia", id: a.id } });
 
-    for (const a of AUDIENCIAS.filter((x) => x.procesoId === p.id))
-      ev.push({ clave: `au-${a.id}`, fecha: a.fecha, actor: "despacho", quien: p.despacho, texto: `${a.tipo} · ${a.modalidad.toLowerCase()}`, fuente: a.fuente, futuro: +new Date(a.fecha) > AHORA.getTime(), ir: { tipo: "audiencia", id: a.id } });
+    if (p.solicitudAcceso) ev.push({ clave: "sol-acceso", fecha: p.solicitudAcceso, actor: "tu", quien: yo, texto: "Marcó que pidió un nuevo acceso al expediente" });
 
-    if (solicitudesAcceso[p.id]) ev.push({ clave: "sol-acceso", fecha: solicitudesAcceso[p.id], actor: "tu", quien: yo, texto: `Pidió un nuevo acceso al despacho (${p.correoDespacho})` });
-
-    const ultima = corridas[0];
-    if (ultima) ev.push({ clave: `c-${ultima.id}`, fecha: ultima.inicio, actor: "sistema", quien: ultima.quien === "Programada" ? "Consulta programada" : `Consulta manual · ${ultima.quien}`, texto: "Revisó las fuentes del proceso (CPNU, SAMAI, Publicaciones y SGDE)" });
+    const c = cobertura[p.id];
+    const revisadas = c ? MEDIOS.filter((m) => c[m.id].estado === "ok").map((m) => m.nombre) : [];
+    if (ultimaSincronizacion && revisadas.length)
+      ev.push({ clave: "revision", fecha: ultimaSincronizacion, actor: "sistema", quien: "Radicado Al Día", texto: `Revisó el proceso en ${revisadas.join(" y ")}` });
 
     return ev;
-  }, [p, leidas, archivadas, solicitudesAcceso, corridas]);
+  }, [p, usuario, novedades, solicitudes, audiencias, cobertura, ultimaSincronizacion]);
 
   const sellos = useMemo(() => sellar(eventos), [eventos]);
   const visibles = eventos
