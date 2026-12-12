@@ -10,6 +10,8 @@ declare module 'fastify' {
 
 // Ingreso con el correo inscrito (el mismo al que llegan expedientes y notificaciones) y la cédula.
 // Para el demo no hay contraseña: en producción, el ingreso es el OAuth del propio buzón (Google o Microsoft).
+const limiteSesion = () => new Date(Date.now() - config.sesionHoras * 3_600_000).toISOString();
+
 export async function ingresar(correo: string, cedula?: string, nombre?: string) {
   const c = correo.trim().toLowerCase();
   let usuario = db.prepare('SELECT * FROM usuarios WHERE correo = ?').get(c) as any;
@@ -24,6 +26,7 @@ export async function ingresar(correo: string, cedula?: string, nombre?: string)
       .run(id, c, cedula ?? null, nombre ?? null, sirna ?? 'no_verificado', ahora());
     usuario = db.prepare('SELECT * FROM usuarios WHERE id = ?').get(id);
   }
+  db.prepare('DELETE FROM sesiones WHERE creado <= ?').run(limiteSesion());
   const token = randomBytes(24).toString('hex');
   db.prepare('INSERT INTO sesiones (token, usuario_id, creado) VALUES (?,?,?)').run(token, usuario.id, ahora());
   registrar(usuario.id, 'ingreso', { sirna: usuario.sirna_estado });
@@ -32,7 +35,7 @@ export async function ingresar(correo: string, cedula?: string, nombre?: string)
 
 export async function requiereSesion(req: FastifyRequest, rep: FastifyReply) {
   const token = (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
-  const s = token ? (db.prepare('SELECT usuario_id FROM sesiones WHERE token = ?').get(token) as any) : null;
-  if (!s) return rep.code(401).send({ error: 'Sesión inválida' });
+  const s = token ? (db.prepare('SELECT usuario_id FROM sesiones WHERE token = ? AND creado > ?').get(token, limiteSesion()) as any) : null;
+  if (!s) return rep.code(401).send({ error: 'La sesión venció: ingrese de nuevo' });
   req.usuarioId = s.usuario_id;
 }

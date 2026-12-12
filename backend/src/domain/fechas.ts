@@ -3,6 +3,20 @@ const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year:
 
 export const hoyBogota = (d = new Date()) => fmt.format(d); // YYYY-MM-DD
 
+// Día en Bogotá de una fecha con hora. En UTC, lo que llega después de las 7 p. m. quedaría con el día siguiente.
+export const diaBogota = (iso: string) => (iso.length === 10 ? iso : hoyBogota(new Date(iso)));
+
+// Fecha de un correo → ISO (o solo el día, si no trae hora). Sin zona horaria se toma la de Bogotá. null = no se entiende.
+export function fechaCorreo(s: string): string | null {
+  const m = s.trim().match(/^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(Z|[+-]\d{2}:?\d{2})?)?$/i);
+  if (m && !m[2]) return m[1];
+  const zona = m?.[3]?.replace(/^([+-]\d{2})(\d{2})$/, '$1:$2') ?? '-05:00';
+  // "11/12/2026" es 11 de diciembre: Date lo leería como 12 de noviembre.
+  if (!m && /^\s*\d{1,2}[/-]\d{1,2}[/-]\d{4}/.test(s)) return normalizarFecha(s);
+  const d = new Date(m ? `${m[1]}T${m[2]}${zona}` : s);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
 export function diasEntre(desde: string, hasta: string): number {
   const a = Date.UTC(+desde.slice(0, 4), +desde.slice(5, 7) - 1, +desde.slice(8, 10));
   const b = Date.UTC(+hasta.slice(0, 4), +hasta.slice(5, 7) - 1, +hasta.slice(8, 10));

@@ -144,7 +144,9 @@ interface Proceso {
 
 `solicitudAcceso` vuelve a `null` cuando llega un enlace posterior al pedido.
 
-**Reserva.** Con `reserva: true` no van clase, tipo de actuación, documentos ni solicitudes. Familia va **siempre** con reserva, aunque la fuente no la marque.
+**Reserva.** Con `reserva: true` no van clase, tipo de actuación, documentos, solicitudes, tipo de audiencia ni enlace de la sala. Familia va **siempre** con reserva, aunque la fuente no la marque. La regla es una sola (`esReservado` en `backend/src/domain/bandeja.ts`) y la usan todas las rutas.
+
+**Mayúsculas.** `despacho` y `clase` llegan ya normalizados ("Juzgado 004 Civil del Circuito de Bogotá"), aunque la fuente los escriba en mayúsculas.
 
 ### 3.3 `Novedad`
 
@@ -177,7 +179,7 @@ interface Novedad {
 - **`documento.nombre`** es genérico porque los nombres de archivo suelen traer nombres de personas.
 - **`terminoRegistrado`** son las fechas que escribió el despacho en la CPNU. Si se muestran, van tal cual y con su nota; la app no calcula términos. Hoy la interfaz no las muestra.
 - **La primera vez** que se revisa un proceso, lo anterior a los últimos 7 días llega con `leida: true`, para no marcar todo el historial como nuevo.
-- **Deduplicación.** Dos registros se unen si son del mismo proceso, la misma fecha y las mismas palabras en el tipo de actuación. Ante la duda quedan separados, para no esconder una novedad.
+- **Deduplicación.** Dos registros se unen si son del mismo proceso, la misma fecha y las mismas palabras en el tipo de actuación. El correo que notifica una actuación se une a ella si ese día hay un solo correo y una sola actuación posibles. Ante la duda quedan separados, para no esconder una novedad.
 
 ### 3.4 `Solicitud` (memoriales y solicitudes)
 
@@ -237,6 +239,10 @@ interface Corrida {
 
 **Regla clave:** si una fuente no respondió, el estado es `fallo` con la nota "Hoy no se revisó", **nunca** "sin novedades".
 
+La casilla `samai` también responde por la API del Consejo de Estado: si esa API falla, queda en `fallo` aunque SAMAI haya respondido, y la nota lo aclara.
+
+`avisosRevision` trae lo que falló y no corresponde a un proceso de la lista: correos dañados, el buzón o la API del Consejo de Estado. Son textos listos para mostrar; vacío = todo se leyó.
+
 Un proceso está **cubierto** si `cpnu`, `samai` o `pub` quedó en `ok`. `sgde`, `od`, `tyba` y `j21` van siempre en `na`: la app no entra al expediente ni a esas páginas.
 
 Las instancias 01 a 06 del radicado aún no se consultan, así que la vista ya no las muestra.
@@ -248,6 +254,7 @@ Las instancias 01 a 06 del radicado aún no se consultan, así que la vista ya n
 | `usuario` | `{ nombre, correo, tarjeta }`. `nombre` es `""` si no se conoce y `tarjeta` hoy siempre es `null` |
 | `ultimaRevision` | Ingreso anterior del usuario, o `null` si es el primero |
 | `ultimaSincronizacion` | Fin de la última corrida, o `null` si no hay ninguna |
+| `avisosRevision` | Textos con lo que no se pudo leer en la última revisión (sección 3.6) |
 | `proximaCorrida` | Próxima hora programada (lunes a viernes, 8:30, 10:45 y 1:45) |
 | `actualizando` | Hay una revisión en curso |
 | `aviso` | Texto legal: no reemplaza la notificación judicial |
@@ -256,13 +263,13 @@ Las instancias 01 a 06 del radicado aún no se consultan, así que la vista ya n
 
 ## 4. Endpoints
 
-Todas las rutas, menos el ingreso, piden `Authorization: Bearer <sesion>` y responden `401` si la sesión no es válida. Los errores llegan como `{ error: "texto para mostrar" }`.
+Todas las rutas, menos el ingreso, piden `Authorization: Bearer <sesion>` y responden `401` si la sesión no es válida o ya venció (dura 12 horas). Los errores llegan como `{ error: "texto para mostrar" }`.
 
 | Acción en la UI | Método | Ruta | Cuerpo → respuesta |
 |---|---|---|---|
 | Ingresar | POST | `/api/auth/correo` | `{ correo }` → `{ ok, sesion, usuario }`. Inicia una revisión por detrás si la última tiene más de 30 minutos |
 | Cerrar sesión | POST | `/api/auth/salir` | → `{ ok }`. La sesión deja de servir |
-| Cargar todo | GET | `/api/bandeja` | `{ aviso, usuario, actualizando, ultimaRevision, ultimaSincronizacion, proximaCorrida, procesos[], novedades[], solicitudes[], audiencias[], cobertura, corridas[] }` |
+| Cargar todo | GET | `/api/bandeja` | `{ aviso, usuario, actualizando, ultimaRevision, ultimaSincronizacion, avisosRevision[], proximaCorrida, procesos[], novedades[], solicitudes[], audiencias[], cobertura, corridas[] }` |
 | Marcar como leída o no leída, "Listo" y "Deshacer" | PATCH | `/api/novedades/:id` | `{ leida?, archivada? }` → `{ ok }` |
 | "Marcar todo leído" | POST | `/api/novedades/leer-todas` | → `{ ok }` |
 | "Solicitar nuevo acceso" / "Pedir renovación" | POST | `/api/procesos/:id/solicitud-acceso` | Sin cuerpo → **borrador** (abajo) |
@@ -281,7 +288,7 @@ type BorradorAcceso =
 
 **La revisión de fuentes tarda minutos** (casi 2 minutos con 6 procesos) y corre por detrás. El front muestra lo guardado y vuelve a pedir `/api/bandeja` cada 3 segundos mientras `actualizando` sea `true`; si no, cada minuto.
 
-**No hay código del SGDE.** Ese código lo valida el SGDE, no esta app. Tampoco se verifica que el correo esté en el Registro Nacional de Abogados ni que sea de quien ingresa: es un punto pendiente antes de usar datos de abogados reales.
+**No hay código del SGDE.** Ese código lo valida el SGDE, no esta app. Tampoco se verifica que el correo esté en el Registro Nacional de Abogados ni que sea de quien ingresa: es un punto pendiente antes de usar datos de abogados reales. Mientras tanto, el API solo responde al computador donde corre (`API_HOST=localhost`).
 
 ---
 
@@ -314,14 +321,14 @@ Basado en el reto y en el manual técnico del robot "Shelly", que sirve de refer
 ## 7. Datos de prueba
 
 - El set del reto trae **20 a 25 procesos sintéticos** del Consejo de Estado, en JSON o CSV.
-- Los datos de prueba del backend están en `backend/data/fixtures`: 5 procesos, 30 novedades (7 sin leer), 4 solicitudes y 2 audiencias.
+- Los datos de prueba del backend están en `backend/data/fixtures`: 5 procesos, 29 novedades (7 sin leer), 4 solicitudes y 2 audiencias.
 - El simulado que traía el front (20 procesos) quedó en el historial de git: `git show 21b67e8:web/src/lib/data.ts`.
 
 | Caso que la demo necesita | ¿Está en los datos de prueba? |
 |---|---|
 | Acceso vencido | Sí |
 | Acceso por vencer en 3 días (el 15 de diciembre) | Sí. Faltan casos a 1 y 2 días |
-| Actuación deduplicada entre la CPNU y Publicaciones (`tambienEn`) | Sí |
+| Actuación deduplicada: entre la CPNU y Publicaciones, y entre SAMAI y el correo que la notifica (`tambienEn`) | Sí |
 | Audiencias en los próximos 7 días (15 y 17 de diciembre) | Sí |
 | Proceso con reserva | No. Se puede mostrar agregando un radicado de familia |
 | Juzgado que no registra en la CPNU y solo publica en Publicaciones | No |

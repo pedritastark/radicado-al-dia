@@ -1,6 +1,6 @@
 import { AVISO_LEGAL } from '../domain/tipos.js';
 import { hoyBogota } from '../domain/fechas.js';
-import { accesos, agenda, cobertura, eventos, procesosSinAcceso, solicitudes, ultimaCorrida } from './consultas.js';
+import { accesos, agenda, cobertura, eventos, procesosSinAcceso, solicitudes, ultimaCorrida, ultimaTerminada } from './consultas.js';
 import { procesosDe } from './procesos.js';
 
 // La vista de "menos de 2 minutos": qué cambió, a qué tiene acceso y qué requiere atención.
@@ -25,6 +25,7 @@ export function resumen(usuarioId: string) {
     hoy: hoyBogota(),
     aviso: AVISO_LEGAL,
     ultimaCorrida: ultimaCorrida(usuarioId),
+    avisosRevision: (ultimaTerminada(usuarioId)?.resumen.avisos ?? []) as string[],
     cifras: {
       procesos: procesos.length,
       novedadesSinVer: nuevos.length,

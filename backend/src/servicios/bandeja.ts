@@ -2,17 +2,19 @@ import { config } from '../config.js';
 import { db } from '../db/index.js';
 import { AVISO_LEGAL, type Fuente } from '../domain/tipos.js';
 import {
-  ETAPAS, FUENTES, accesoB, canalAccesoB, ciudadB, claveActuacion, duracion, fechaIso, finDelDia, jurisdiccionB, modoCorrida, proximaCorrida, tipoNovedadB,
+  ETAPAS, FUENTES, TITULO_RESERVA, accesoB, canalAccesoB, ciudadB, claveActuacion, duracion, esReservado, fechaIso, finDelDia, jurisdiccionB, mismaNotificacion,
+  modoCorrida, proximaCorrida, tipoNovedadB,
   type EstadoMedioB, type FuenteB, type MedioB,
 } from '../domain/bandeja.js';
-import { accesos, agenda, cobertura, solicitudes, ultimaCorrida } from './consultas.js';
+import { accesos, agenda, cobertura, solicitudes, ultimaCorrida, ultimaTerminada } from './consultas.js';
 import { procesosDe } from './procesos.js';
 
 // Respuesta de GET /api/bandeja, con el formato de README.md. El id de un proceso es su radicado.
 export function bandeja(usuarioId: string) {
   const u = db.prepare('SELECT correo, nombre FROM usuarios WHERE id = ?').get(usuarioId) as any;
-  const ultima = db.prepare("SELECT fin FROM corridas WHERE usuario_id = ? AND estado = 'terminada' AND modo != 'agregar' ORDER BY inicio DESC LIMIT 1").get(usuarioId) as any;
-  const anterior = db.prepare('SELECT creado FROM sesiones WHERE usuario_id = ? ORDER BY creado DESC LIMIT 1 OFFSET 1').get(usuarioId) as any;
+  const ultima = ultimaTerminada(usuarioId);
+  // De la bitácora y no de las sesiones: esas se borran al salir o al vencer.
+  const anterior = db.prepare("SELECT fecha FROM bitacora WHERE usuario_id = ? AND accion = 'ingreso' ORDER BY id DESC LIMIT 1 OFFSET 1").get(usuarioId) as any;
   const actualizando = (ultimaCorrida(usuarioId) as any)?.estado === 'corriendo';
   const procesos = procesosB(usuarioId);
   const ids = new Set(procesos.map((p) => p.id));
@@ -21,14 +23,15 @@ export function bandeja(usuarioId: string) {
     aviso: AVISO_LEGAL,
     usuario: { nombre: u.nombre ?? '', correo: u.correo, tarjeta: null },
     actualizando,
-    ultimaRevision: anterior?.creado ?? null,
+    ultimaRevision: anterior?.fecha ?? null,
     ultimaSincronizacion: ultima?.fin ?? null,
+    avisosRevision: (ultima?.resumen.avisos ?? []) as string[],
     proximaCorrida: proximaCorrida(config.programacion.corridas),
     procesos,
     novedades: novedadesB(usuarioId, reservados),
     // Cada registro apunta a un proceso de la lista: los que faltan por confirmar no se envían.
-    solicitudes: solicitudesB(usuarioId, reservados).filter((s) => ids.has(s.procesoId)),
-    audiencias: audienciasB(usuarioId, reservados).filter((a) => ids.has(a.procesoId)),
+    solicitudes: solicitudesB(usuarioId).filter((s) => ids.has(s.procesoId)),
+    audiencias: audienciasB(usuarioId).filter((a) => ids.has(a.procesoId)),
     cobertura: coberturaB(usuarioId, procesos.map((p) => p.id), actualizando),
     corridas: corridasB(usuarioId),
   };
@@ -40,8 +43,7 @@ export function procesosB(usuarioId: string) {
   return procesosDe(usuarioId).map((p) => {
     const x = extra.get(p.radicado);
     const jurisdiccion = jurisdiccionB(p.radicado, p.despacho);
-    // Familia se trata siempre como reservada, aunque la fuente no la marque: puede haber menores.
-    const reserva = p.reservado || jurisdiccion === 'Familia';
+    const reserva = esReservado(p);
     const a = acc.filter((y) => y.radicado === p.radicado).sort((m, n) => n.enviado.localeCompare(m.enviado))[0];
     return {
       id: p.radicado,
@@ -50,7 +52,7 @@ export function procesosB(usuarioId: string) {
       correoDespacho: x?.correo_despacho ?? '',
       ciudad: ciudadB(p.radicado, x?.ciudad ?? null),
       jurisdiccion,
-      clase: reserva ? 'Proceso con reserva' : p.clase ?? '',
+      clase: reserva ? TITULO_RESERVA : p.clase ?? '',
       reserva,
       fuente: FUENTES[p.jurisdiccion === 'contencioso' ? 'samai' : 'cpnu'],
       canalAcceso: canalAccesoB(p.radicado),
@@ -83,20 +85,40 @@ function grupos(usuarioId: string): any[][] {
     if (g) g.push(f);
     else { const nuevo = [f]; todos.push(nuevo); porClave.set(clave, [...candidatos, nuevo]); }
   }
-  return todos.sort((a, b) => b[0].fecha.localeCompare(a[0].fecha));
+  return unirNotificaciones(todos).sort((a, b) => b[0].fecha.localeCompare(a[0].fecha));
+}
+
+// El correo de notificación se une a la actuación que notifica: mismo proceso y mismo día.
+// Solo si hay un único correo y una única actuación posibles; ante la duda quedan separados.
+function unirNotificaciones(todos: any[][]): any[][] {
+  const esCorreo = (g: any[]) => g[0].fuente === 'correo' && g[0].categoria === 'estado_notificacion';
+  const parejas = todos.filter(esCorreo).map((c) => ({
+    c, posibles: todos.filter((g) => g[0].fuente !== 'correo' && g[0].radicado === c[0].radicado && g[0].fecha === c[0].fecha && mismaNotificacion(c[0].titulo, g[0].titulo)),
+  }));
+  const unidos = new Set<any[]>();
+  for (const { c, posibles } of parejas) {
+    if (posibles.length !== 1 || parejas.filter((x) => x.posibles.includes(posibles[0])).length !== 1) continue;
+    posibles[0].push(...c);
+    unidos.add(c);
+  }
+  return todos.filter((g) => !unidos.has(g));
 }
 
 function novedadesB(usuarioId: string, reservados: Set<string>) {
   return grupos(usuarioId).map((g) => {
     const e = g[0];
+    // Si ya la revisó en una fuente, que aparezca en otra no la vuelve nueva. El correo sí: es un aviso dirigido al abogado.
+    const oficiales = g.filter((x) => x.fuente !== 'correo');
+    const marcada = (campo: 'visto' | 'archivado') =>
+      (!oficiales.length || oficiales.some((x) => x[campo])) && g.every((x) => x.fuente !== 'correo' || x[campo]);
     const base = {
       id: e.id as string, procesoId: e.radicado as string, fecha: fechaIso(e.fecha), fuente: FUENTES[e.fuente as Fuente],
       url: (e.url_fuente ?? g.find((x) => x.url_fuente)?.url_fuente ?? '') as string,
-      // Si ya la revisó en una fuente, que aparezca en otra no la vuelve nueva.
-      leida: g.some((x) => x.visto), archivada: g.some((x) => x.archivado),
+      leida: marcada('visto'), archivada: marcada('archivado'),
     };
     if (reservados.has(e.radicado)) {
-      return { ...base, tipo: 'Actuación' as const, titulo: 'Proceso con reserva', resumen: 'Proceso con reserva: consulte directamente en el despacho.' };
+      // El enlace de un correo puede ser el de la sala de audiencia; el del expediente va en "acceso".
+      return { ...base, ...(e.fuente === 'correo' && { url: '' }), tipo: 'Actuación' as const, titulo: TITULO_RESERVA, resumen: 'Proceso con reserva: consulte directamente en el despacho.' };
     }
     const enlaces = g.flatMap((x) => (x.documentos ? JSON.parse(x.documentos) as string[] : []));
     const termino = e.termino_registrado ? JSON.parse(e.termino_registrado) : null;
@@ -127,10 +149,9 @@ export function marcarNovedad(usuarioId: string, id: string, cambio: { leida?: b
 }
 
 // El mismo memorial puede venir del correo y del Consejo de Estado: con el mismo número es uno solo.
-function solicitudesB(usuarioId: string, reservados: Set<string>) {
+function solicitudesB(usuarioId: string) {
   const porClave = new Map<string, { radicado: string; numero: string | null; fechas: (string | null)[]; fuentes: Fuente[]; inferida: boolean }>();
   for (const s of solicitudes(usuarioId)) {
-    if (reservados.has(s.radicado)) continue;
     const primera = Object.values(s.fechas).sort()[0] ?? '';
     let clave = s.numero ? `${s.radicado}-${s.numero}` : `${s.radicado}-${s.fuente}-${primera}`;
     if (!s.numero) while (porClave.has(clave)) clave += 'x'; // sin número no se unen
@@ -151,19 +172,16 @@ function solicitudesB(usuarioId: string, reservados: Set<string>) {
   });
 }
 
-function audienciasB(usuarioId: string, reservados: Set<string>) {
+function audienciasB(usuarioId: string) {
   const vistas = new Set<string>();
   return agenda(usuarioId, 365).filter((a) => {
     const clave = `${a.radicado}|${Date.parse(a.fechaHora)}`;
     return vistas.has(clave) ? false : vistas.add(clave);
-  }).map((a) => {
-    const reserva = reservados.has(a.radicado);
-    return {
-      id: a.id, procesoId: a.radicado, tipo: reserva ? 'Audiencia' : a.tipo ?? 'Audiencia', fecha: a.fechaHora,
-      modalidad: a.enlace ? 'Virtual' as const : 'Sin confirmar' as const,
-      lugar: reserva ? 'Proceso con reserva: consulte la citación' : a.enlace ?? 'Consulte la citación', fuente: FUENTES[a.fuente],
-    };
-  });
+  }).map((a) => ({
+    id: a.id, procesoId: a.radicado, tipo: a.tipo ?? 'Audiencia', fecha: a.fechaHora,
+    modalidad: a.enlace ? 'Virtual' as const : 'Sin confirmar' as const,
+    lugar: a.enlace ?? 'Consulte la citación', fuente: FUENTES[a.fuente],
+  }));
 }
 
 const SIN_CONSULTA: Partial<Record<MedioB, { estado: EstadoMedioB; nota: string }>> = {
@@ -180,7 +198,13 @@ function coberturaB(usuarioId: string, ids: string[], actualizando: boolean) {
     if (f.estado === 'ok') return { estado: 'ok', ...(f.detalle && { filas: f.detalle }) };
     return { estado: f.estado, ...(f.estado === 'fallo' ? { nota: 'Hoy no se revisó' } : f.detalle ? { nota: f.detalle } : {}) };
   };
-  return Object.fromEntries(ids.map((r) => [r, { cpnu: medio(r, 'cpnu'), samai: medio(r, 'samai'), pub: medio(r, 'publicaciones'), ...SIN_CONSULTA }]));
+  // La API del Consejo de Estado comparte casilla con SAMAI: si falló, la casilla no puede quedar como revisada.
+  const samai = (radicado: string) => {
+    const s = medio(radicado, 'samai');
+    if (s.estado === 'pend' || !filas.some((x) => x.radicado === radicado && x.fuente === 'mock_ce' && x.estado === 'fallo')) return s;
+    return { ...s, estado: 'fallo' as const, nota: `La API del Consejo de Estado hoy no se revisó${s.estado === 'ok' ? '. SAMAI sí respondió' : s.estado === 'fallo' ? ', ni SAMAI' : ''}` };
+  };
+  return Object.fromEntries(ids.map((r) => [r, { cpnu: medio(r, 'cpnu'), samai: samai(r), pub: medio(r, 'publicaciones'), ...SIN_CONSULTA }]));
 }
 
 export function corridasB(usuarioId: string) {

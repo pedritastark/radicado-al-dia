@@ -11,8 +11,13 @@ function claveFixture(params: Record<string, unknown>): string {
 }
 
 const ESPERA_MAXIMA_MS = 120_000;
+const ESPERA_SONDEO_MS = 30_000;
 
 class ErrorCroma extends Error {}
+
+// La conexión no se alcanzó a abrir: la consulta no llegó a Croma y se puede repetir sin pagarla dos veces.
+const SIN_CONEXION = ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT'];
+const noLlego = (e: any) => SIN_CONEXION.includes(e?.cause?.code);
 
 const mensajeError = (e: any): string => (e ? [e.code, e.message].filter(Boolean).join(': ') || JSON.stringify(e) : '').slice(0, 300);
 
@@ -80,41 +85,46 @@ export class CromaCliente {
     let ultimoError = '';
     for (let intento = 1; intento <= reintentos; intento++) {
       let espera: number = esperaReintentoMs;
-      try {
-        const r = await fetch(url, { method: 'POST', headers, body: JSON.stringify(params) });
+      let r: Response | null = null;
+      try { r = await fetch(url, { method: 'POST', headers, body: JSON.stringify(params) }); }
+      catch (e) {
+        ultimoError = String(e);
+        // Si se cortó después de enviarla pudo haberse cobrado: queda como falla y se revisa en la próxima corrida.
+        if (!noLlego(e)) break;
+      }
+      if (r) {
         const cuerpo = (await r.json().catch(() => null)) as any;
-        if (r.status === 202) return await this.esperarTrabajo<T>(herramienta, cuerpo?.job?.status_url, headers);
+        if (r.status === 202) return this.esperarTrabajo<T>(herramienta, cuerpo?.job?.status_url ?? r.headers.get('location'), headers);
         if (r.ok) return desempacar<T>(herramienta, cuerpo);
         ultimoError = `${r.status} ${mensajeError(cuerpo?.error)}`;
-        // Solo 429 y 5xx se reintentan: 400, 401, 402 (sin créditos) y 403 fallarían igual.
+        // Croma no cobra las solicitudes fallidas. Solo 429 y 5xx se reintentan: 400, 401, 402 (sin créditos) y 403 fallarían igual.
         if (r.status !== 429 && r.status < 500) break;
         espera = Number(r.headers.get('retry-after')) * 1000 || esperaReintentoMs;
         if (espera > ESPERA_MAXIMA_MS) break;
-      } catch (e) {
-        if (e instanceof ErrorCroma) throw e;
-        ultimoError = String(e); // falla de red
       }
       if (intento < reintentos) await esperar(espera);
     }
     throw new ErrorCroma(`Croma ${herramienta}: ${ultimoError}`);
   }
 
-  // Las consultas lentas (p. ej. SIRNA) pueden responder 202: se consulta el trabajo hasta que termine.
-  private async esperarTrabajo<T>(herramienta: HerramientaCroma, statusUrl: string | undefined, headers: Record<string, string>): Promise<T> {
+  // Las consultas lentas (p. ej. SIRNA) pueden responder 202: se pregunta por el trabajo hasta que termine.
+  // Preguntar no cuesta. Si la red falla mientras tanto se vuelve a preguntar; la consulta, que sí cuesta, no se repite.
+  private async esperarTrabajo<T>(herramienta: HerramientaCroma, statusUrl: string | null | undefined, headers: Record<string, string>): Promise<T> {
     if (!statusUrl) throw new ErrorCroma(`Croma ${herramienta}: respuesta 202 sin status_url`);
     const url = new URL(statusUrl, config.croma.baseUrl);
     // La llave solo se envía a Croma.
     if (url.origin !== new URL(config.croma.baseUrl).origin) throw new ErrorCroma(`Croma ${herramienta}: status_url inesperado`);
     const limite = Date.now() + ESPERA_MAXIMA_MS;
     while (Date.now() < limite) {
-      const r = await fetch(url, { headers });
-      const cuerpo = (await r.json().catch(() => null)) as any;
+      const r = await fetch(url, { headers, signal: AbortSignal.timeout(ESPERA_SONDEO_MS) }).catch(() => null);
+      const cuerpo = (await r?.json().catch(() => null)) as any;
       const estado = cuerpo?.job?.status;
       if (estado === 'completed') return desempacar<T>(herramienta, cuerpo);
-      if (!r.ok || ['failed', 'canceled', 'expired'].includes(estado)) {
-        throw new ErrorCroma(`Croma ${herramienta}: ${mensajeError(cuerpo?.error) || estado || r.status}`);
+      const pasajero = !r || r.ok || r.status === 429 || r.status >= 500;
+      if (!pasajero || ['failed', 'canceled', 'expired'].includes(estado)) {
+        throw new ErrorCroma(`Croma ${herramienta}: ${mensajeError(cuerpo?.error) || estado || r?.status}`);
       }
-      await esperar((Number(r.headers.get('retry-after')) || 2) * 1000);
+      await esperar((Number(r?.headers.get('retry-after')) || 2) * 1000);
     }
     throw new ErrorCroma(`Croma ${herramienta}: el trabajo no terminó a tiempo`);
   }

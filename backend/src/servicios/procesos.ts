@@ -1,6 +1,8 @@
 import { db, ahora } from '../db/index.js';
 import { parsear, jurisdiccion } from '../domain/radicado.js';
 import type { OrigenProceso, Proceso } from '../domain/tipos.js';
+import { esReservado } from '../domain/bandeja.js';
+import { enFrase, nombreDespacho } from '../domain/texto.js';
 import type { DatosProceso } from '../connectors/tipos.js';
 import { config } from '../config.js';
 import { correoDelDespacho } from '../connectors/croma/apoyo.js';
@@ -9,9 +11,9 @@ export function filaAProceso(f: any): Proceso {
   return {
     radicado: f.radicado,
     jurisdiccion: f.jurisdiccion,
-    despacho: f.despacho,
+    despacho: f.despacho && nombreDespacho(f.despacho),
     codigoDespacho: f.codigo_despacho,
-    clase: f.clase,
+    clase: f.clase && enFrase(f.clase),
     reservado: Boolean(f.reservado),
     origenes: JSON.parse(f.origenes),
     confirmado: Boolean(f.confirmado),
@@ -20,6 +22,9 @@ export function filaAProceso(f: any): Proceso {
     urlExpediente: f.url_expediente,
   };
 }
+
+// "reservado" es lo que dijo la fuente. Para mostrar se aplica la regla completa, que además quita la clase.
+export const paraMostrar = (p: Proceso): Proceso => (esReservado(p) ? { ...p, reservado: true, clase: null } : p);
 
 // Agrega el proceso si no existe y suma el origen. Devuelve false si el radicado no es válido.
 export function asegurarProceso(usuarioId: string, radicado: string, origen: OrigenProceso, confirmado = true): boolean {

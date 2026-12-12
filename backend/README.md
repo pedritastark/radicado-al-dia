@@ -36,13 +36,15 @@ scripts/demo.ts
 
 Sigue el contrato de `../web/src/lib/data.ts` y la guía `../docs/README-backend.md`.
 
-El id de un proceso es su radicado. Sesión: `Authorization: Bearer <sesion>`.
+El id de un proceso es su radicado. Sesión: `Authorization: Bearer <sesion>`; vence a las 12 horas.
+
+El API solo responde a este computador (`API_HOST=localhost`). No abrirlo a la red mientras el ingreso no compruebe que el correo es de quien entra.
 
 | Método | Ruta | Cuerpo → respuesta |
 |---|---|---|
 | POST | `/api/auth/correo` | `{correo}` → `{ok, sesion, usuario}`. Sin código: el del SGDE solo lo valida el SGDE |
 | POST | `/api/auth/salir` | Cierra la sesión |
-| GET | `/api/bandeja` | Todo: `usuario, procesos, novedades, solicitudes, audiencias, cobertura, corridas, ultimaRevision, ultimaSincronizacion, proximaCorrida, actualizando, aviso` |
+| GET | `/api/bandeja` | Todo: `usuario, procesos, novedades, solicitudes, audiencias, cobertura, corridas, ultimaRevision, ultimaSincronizacion, avisosRevision, proximaCorrida, actualizando, aviso` |
 | PATCH | `/api/novedades/:id` | `{leida}` y/o `{archivada}`, true o false |
 | POST | `/api/novedades/leer-todas` | — |
 | POST | `/api/procesos` | `{radicado}` → `Proceso`; se revisa por detrás |
@@ -57,7 +59,8 @@ Notas del formato (los valores posibles están en `src/domain/bandeja.ts`):
 - `historial[i]` puede ser null si la fuente no registró esa etapa.
 - `documento.estado` siempre es "enlace", con `url` y `enlaces[]`. En CPNU reciente y Publicaciones va al PDF; en lo demás, a la página oficial.
 - `cobertura`: `sgde`, `od`, `tyba` y `j21` van en "na", con su nota.
-- Con `reserva: true` no van clase (dice "Proceso con reserva"), tipo, documentos ni solicitudes. Familia va siempre con reserva.
+- Con `reserva: true` no van clase (dice "Proceso con reserva"), tipo, documentos ni solicitudes. Familia va siempre con reserva. Aplica a todas las rutas, también a las de la API anterior.
+- `avisosRevision`: correos dañados, buzón o API del Consejo de Estado que no se pudieron leer en la última revisión.
 
 ## Otras rutas (API anterior)
 
