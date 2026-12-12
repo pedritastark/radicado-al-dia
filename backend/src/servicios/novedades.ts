@@ -1,0 +1,69 @@
+import { db, nuevoId, ahora } from '../db/index.js';
+import { categorizar, esDestacada, notificadoA } from '../domain/clasificar.js';
+import { derivarMemoriales } from '../domain/memoriales.js';
+import { hoyBogota, sumarDias } from '../domain/fechas.js';
+import type { CategoriaEvento, Fuente } from '../domain/tipos.js';
+import type { Actuacion, ResultadoConsulta } from '../connectors/tipos.js';
+import { actualizarDatos } from './procesos.js';
+
+interface NuevoEvento {
+  radicado: string;
+  fuente: Fuente;
+  idExterno: string;
+  tipo: string;
+  fecha: string;
+  urlFuente: string | null;
+  forzarCategoria?: CategoriaEvento;
+  notificadoAUsted?: boolean;
+  terminoRegistrado?: Actuacion['terminoRegistrado'];
+  visto?: boolean;
+  tieneDocumentos?: boolean;
+  documentos?: string[];
+}
+
+// Inserta si no existe (la unicidad es usuario + fuente + id externo). Devuelve true si es nuevo.
+export function guardarEvento(usuarioId: string, e: NuevoEvento): boolean {
+  const categoria = e.forzarCategoria ?? categorizar(e.tipo);
+  const r = db.prepare(`INSERT OR IGNORE INTO eventos (id, usuario_id, radicado, fuente, id_externo, categoria, titulo,
+      fecha, url_fuente, destacado, notificado_a_usted, termino_registrado, visto, tiene_documentos, documentos, creado)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    nuevoId(), usuarioId, e.radicado, e.fuente, e.idExterno, categoria, e.tipo,
+    e.fecha, e.urlFuente, esDestacada(categoria) ? 1 : 0, e.notificadoAUsted ? 1 : 0,
+    e.terminoRegistrado ? JSON.stringify(e.terminoRegistrado) : null, e.visto ? 1 : 0,
+    e.tieneDocumentos ? 1 : 0, e.documentos?.length ? JSON.stringify(e.documentos) : null, ahora(),
+  );
+  return r.changes > 0;
+}
+
+// Guarda el resultado de un conector y devuelve cuántas novedades nuevas hubo.
+// Primera vez que se ve un proceso: el historial viejo entra como "visto"; solo lo de los últimos 7 días queda como novedad.
+export function guardarResultado(usuarioId: string, fuente: Fuente, res: ResultadoConsulta, nombreAbogado: string | null): number {
+  if (res.estado !== 'ok') return 0;
+  actualizarDatos(usuarioId, res.radicado, res.proceso);
+  if (res.proceso.reservado) return 0; // con reserva no se muestra detalle
+
+  const yaVisto = (db.prepare('SELECT COUNT(*) n FROM eventos WHERE usuario_id = ? AND radicado = ? AND fuente = ?')
+    .get(usuarioId, res.radicado, fuente) as any).n > 0;
+  const corte = sumarDias(hoyBogota(), -7);
+  let nuevas = 0;
+  for (const a of res.actuaciones) {
+    const esNueva = guardarEvento(usuarioId, {
+      radicado: res.radicado, fuente, idExterno: a.idExterno, tipo: a.tipo, fecha: a.fecha,
+      tieneDocumentos: a.tieneDocumentos, documentos: a.documentos,
+      urlFuente: a.urlFuente, terminoRegistrado: a.terminoRegistrado,
+      notificadoAUsted: notificadoA(nombreAbogado, a.anotacion),
+      visto: !yaVisto && a.fecha < corte,
+    });
+    if (esNueva) nuevas++;
+  }
+  if (fuente === 'samai') actualizarMemoriales(usuarioId, res.radicado, res.actuaciones);
+  return nuevas;
+}
+
+// Reconstruye las etapas de memoriales de SAMAI en cada corrida.
+function actualizarMemoriales(usuarioId: string, radicado: string, acts: Actuacion[]) {
+  const derivados = derivarMemoriales(acts.map((a) => ({ idExterno: a.idExterno, fecha: a.fecha, tipo: a.tipo, anotacion: a.anotacion, orden: a.orden })));
+  db.prepare("DELETE FROM solicitudes WHERE usuario_id = ? AND radicado = ? AND fuente = 'samai'").run(usuarioId, radicado);
+  const ins = db.prepare(`INSERT INTO solicitudes (id, usuario_id, radicado, numero, etapa, fechas, fuente, actualizado) VALUES (?,?,?,?,?,?,?,?)`);
+  for (const m of derivados) ins.run(nuevoId(), usuarioId, radicado, m.numero, m.etapa, JSON.stringify(m.fechas), 'samai', ahora());
+}

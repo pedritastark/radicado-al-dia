@@ -1,0 +1,39 @@
+{
+  "found": true,
+  "registration_number": "11001032400020260064300",
+  "corporacion": "1100103",
+  "process": {
+    "clase": "Nulidad y restablecimiento del derecho",
+    "is_private": false,
+    "official_url": "https://samai.consejodeestado.gov.co/Vistas/Casos/list_procesos.aspx?guid=110010324000202600643001100103"
+  },
+  "details": {
+    "court": "Consejo de Estado",
+    "office": "Sección Primera",
+    "documents_url": "https://samai.consejodeestado.gov.co/PaginasTransversales/DocumentosExpediente.aspx?numproceso=11001032400020260064300&corporacion=1100103"
+  },
+  "last_action_date": "2026-11-27",
+  "actions": [
+    {
+      "sequence": 3,
+      "action_date": "2026-11-27",
+      "action_type": "AL DESPACHO POR REPARTO",
+      "note": "Por reparto. Con medida cautelar.",
+      "attachments": 3
+    },
+    {
+      "sequence": 2,
+      "action_date": "2026-11-25",
+      "action_type": "DEMANDA POR VENTANILLA VIRTUAL",
+      "note": "Se presentó demanda por ventanilla virtual con solicitud No 40289",
+      "attachments": 15
+    },
+    {
+      "sequence": 1,
+      "action_date": "2026-11-26",
+      "action_type": "Reparto y Radicación",
+      "note": "Reparto y radicación del proceso",
+      "attachments": 0
+    }
+  ]
+}
