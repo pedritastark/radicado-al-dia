@@ -35,6 +35,13 @@ export function guardarEvento(usuarioId: string, e: NuevoEvento): boolean {
   return r.changes > 0;
 }
 
+// Si la misma citación vuelve con otra hora o enlace, se actualiza.
+export function guardarAudiencia(usuarioId: string, a: { radicado: string; fechaHora: string; tipo: string | null; enlace: string | null; fuente: Fuente; idExterno: string }) {
+  db.prepare(`INSERT INTO audiencias (id, usuario_id, radicado, fecha_hora, tipo, enlace, fuente, id_externo) VALUES (?,?,?,?,?,?,?,?)
+    ON CONFLICT (usuario_id, fuente, id_externo) DO UPDATE SET fecha_hora = excluded.fecha_hora, tipo = excluded.tipo, enlace = excluded.enlace`)
+    .run(nuevoId(), usuarioId, a.radicado, a.fechaHora, a.tipo, a.enlace, a.fuente, a.idExterno);
+}
+
 // Guarda el resultado de un conector y devuelve cuántas novedades nuevas hubo.
 // Primera vez que se ve un proceso: el historial viejo entra como "visto"; solo lo de los últimos 7 días queda como novedad.
 export function guardarResultado(usuarioId: string, fuente: Fuente, res: ResultadoConsulta, nombreAbogado: string | null): number {

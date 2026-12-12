@@ -10,7 +10,7 @@ import { publicacionesProcesales } from '../connectors/publicaciones.js';
 import { leerMockCe } from '../connectors/mock-ce.js';
 import { procesarBuzon, type ResumenCorreos } from '../correo/procesar.js';
 import { asegurarProceso, completarDespachos, procesosDe } from './procesos.js';
-import { guardarEvento, guardarResultado } from './novedades.js';
+import { guardarAudiencia, guardarEvento, guardarResultado } from './novedades.js';
 
 // Conectores activos. La CPNU se consulta por su API pública; en modo fixtures se leen los datos guardados, sin red.
 function conectores(): ConectorNovedades[] {
@@ -32,6 +32,7 @@ export interface ResultadoCorrida {
   novedades: number;
   revisados?: number; // procesos en que respondieron todas sus fuentes
   fallos?: number;
+  avisos: string[]; // lo que no se pudo leer y no corresponde a un proceso de la lista
   porFuente: Record<string, { ok: number; fallo: number; na: number; nuevas: number }>;
 }
 
@@ -57,20 +58,30 @@ export async function ejecutarCorrida(usuarioId: string, modo = 'completa', solo
   // Candado: no dos corridas a la vez para el mismo usuario.
   const limite = new Date(Date.now() - config.programacion.candadoMinutos * 60_000).toISOString();
   const activa = db.prepare("SELECT id FROM corridas WHERE usuario_id = ? AND estado = 'corriendo' AND inicio > ?").get(usuarioId, limite);
-  if (activa) return { omitida: 'ya hay una corrida en curso', procesos: 0, novedades: 0, porFuente: {} };
+  if (activa) return { omitida: 'ya hay una corrida en curso', procesos: 0, novedades: 0, avisos: [], porFuente: {} };
 
   const idCorrida = nuevoId();
   db.prepare('INSERT INTO corridas (id, usuario_id, modo, inicio, estado) VALUES (?,?,?,?,?)').run(idCorrida, usuarioId, modo, ahora(), 'corriendo');
   const usuario = db.prepare('SELECT correo, nombre FROM usuarios WHERE id = ?').get(usuarioId) as any;
-  const res: ResultadoCorrida = { procesos: 0, novedades: 0, porFuente: {} };
+  const res: ResultadoCorrida = { procesos: 0, novedades: 0, avisos: [], porFuente: {} };
 
   try {
     if (!soloRadicado) {
       // 1. Buzón: accesos, citaciones, acuses y notificaciones; también agrega radicados nuevos.
-      res.correos = await procesarBuzon(usuarioId);
+      // Si el buzón falla, las demás fuentes se revisan igual.
+      try {
+        res.correos = await procesarBuzon(usuarioId);
+        const n = res.correos.ilegibles;
+        if (n) res.avisos.push(`${n === 1 ? '1 correo no se pudo leer' : `${n} correos no se pudieron leer`}: puede faltar un expediente o una citación. Conviene revisar el buzón.`);
+      } catch (e) {
+        console.error('Buzón:', e);
+        res.avisos.push('El buzón no se pudo leer: pueden faltar expedientes, citaciones y notificaciones. Conviene revisarlo directamente.');
+      }
 
       // 2. API mock del Consejo de Estado: procesos, actuaciones, solicitudes y audiencias.
-      await ingerirMockCe(usuarioId, usuario.correo);
+      const ce = await ingerirMockCe(usuarioId, usuario.correo);
+      if (ce) for (const p of procesosDe(usuarioId).filter((p) => p.jurisdiccion === 'contencioso')) cobertura(usuarioId, p.radicado, 'mock_ce', ce);
+      if (ce === 'fallo') res.avisos.push('La API del Consejo de Estado no respondió: pueden faltar procesos, solicitudes y audiencias.');
     }
 
     // 3. Novedades por conector, con fila de control por proceso.
@@ -126,16 +137,26 @@ function contarRevisados(usuarioId: string, procesos: Proceso[]) {
   return { revisados: [...conRespuesta].filter((r) => !conFalla.has(r)).length, fallos: filas.filter((f) => f.estado === 'fallo').length };
 }
 
-async function ingerirMockCe(usuarioId: string, correo: string) {
-  let datos;
-  try { datos = await leerMockCe(correo); } catch { return; }
-  for (const p of datos.procesos) asegurarProceso(usuarioId, p.radicado, 'mock_ce');
-  for (const a of datos.actuaciones) {
-    guardarEvento(usuarioId, { radicado: a.radicado, fuente: 'mock_ce', idExterno: a.id, tipo: a.tipo, fecha: a.fecha, urlFuente: a.url ?? null });
+// null = la API no está configurada. Todo o nada: con un dato mal formado no queda a medias.
+async function ingerirMockCe(usuarioId: string, correo: string): Promise<'ok' | 'fallo' | null> {
+  try {
+    const datos = await leerMockCe(correo);
+    if (!datos) return null;
+    db.transaction(() => {
+      for (const p of datos.procesos) asegurarProceso(usuarioId, p.radicado, 'mock_ce');
+      for (const a of datos.actuaciones) {
+        guardarEvento(usuarioId, { radicado: a.radicado, fuente: 'mock_ce', idExterno: a.id, tipo: a.tipo, fecha: a.fecha, urlFuente: a.url ?? null });
+      }
+      for (const a of datos.audiencias) {
+        guardarAudiencia(usuarioId, { radicado: a.radicado, fechaHora: a.fechaHora, tipo: a.tipo ?? null, enlace: a.enlace ?? null, fuente: 'mock_ce', idExterno: a.id });
+      }
+      db.prepare("DELETE FROM solicitudes WHERE usuario_id = ? AND fuente = 'mock_ce'").run(usuarioId);
+      const insSol = db.prepare(`INSERT INTO solicitudes (id, usuario_id, radicado, numero, etapa, fechas, fuente, actualizado) VALUES (?,?,?,?,?,?,?,?)`);
+      for (const s of datos.solicitudes) insSol.run(nuevoId(), usuarioId, s.radicado, s.numero ?? s.id, s.etapa, JSON.stringify(s.fechas), 'mock_ce', ahora());
+    })();
+    return 'ok';
+  } catch (e) {
+    console.error('API del Consejo de Estado:', e);
+    return 'fallo';
   }
-  const insAud = db.prepare(`INSERT OR IGNORE INTO audiencias (id, usuario_id, radicado, fecha_hora, tipo, enlace, fuente, id_externo) VALUES (?,?,?,?,?,?,?,?)`);
-  for (const a of datos.audiencias) insAud.run(nuevoId(), usuarioId, a.radicado, a.fechaHora, a.tipo ?? null, a.enlace ?? null, 'mock_ce', a.id);
-  db.prepare("DELETE FROM solicitudes WHERE usuario_id = ? AND fuente = 'mock_ce'").run(usuarioId);
-  const insSol = db.prepare(`INSERT INTO solicitudes (id, usuario_id, radicado, numero, etapa, fechas, fuente, actualizado) VALUES (?,?,?,?,?,?,?,?)`);
-  for (const s of datos.solicitudes) insSol.run(nuevoId(), usuarioId, s.radicado, s.numero ?? s.id, s.etapa, JSON.stringify(s.fechas), 'mock_ce', ahora());
 }

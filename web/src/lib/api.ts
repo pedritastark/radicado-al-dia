@@ -39,6 +39,8 @@ export interface DatosBandeja {
   actualizando: boolean;
   ultimaRevision: string | null;
   ultimaSincronizacion: string | null;
+  /** Lo que no se pudo leer en la última revisión y no corresponde a un proceso de la lista. */
+  avisosRevision: string[];
   proximaCorrida: string;
   procesos: Proceso[];
   novedades: Novedad[];

@@ -63,7 +63,8 @@ async function publicacionesDe(despacho: string): Promise<Publicacion[]> {
     if (r.paginas > maxPaginas) throw new Error(`Publicaciones Procesales: demasiadas publicaciones (${r.paginas} páginas)`);
     paginas = r.paginas;
     for (const p of r.publicaciones) {
-      if (p.despacho !== despacho) throw new Error('Publicaciones Procesales: el portal devolvió otro despacho');
+      // Si no dice el despacho se conserva: la búsqueda ya iba filtrada. Solo es una falla si dice otro.
+      if (p.despacho && p.despacho !== despacho) throw new Error('Publicaciones Procesales: el portal devolvió otro despacho');
       lista.set(p.id, p);
     }
   }

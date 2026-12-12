@@ -7,7 +7,7 @@ import { actualizadoHacePoco, iniciarCorrida } from '../servicios/sync.js';
 import { resumen } from '../servicios/resumen.js';
 import { tablero } from '../servicios/tablero.js';
 import { accesos, agenda, cobertura, eventos, procesosSinAcceso, solicitudes } from '../servicios/consultas.js';
-import { asegurarProceso, procesosDe, filaAProceso } from '../servicios/procesos.js';
+import { asegurarProceso, filaAProceso, paraMostrar, procesosDe } from '../servicios/procesos.js';
 import { borradorPedirAcceso } from '../servicios/borrador.js';
 import { descubrirSamaiPorNombre } from '../connectors/croma/apoyo.js';
 
@@ -34,12 +34,12 @@ export async function rutas(app: FastifyInstance) {
     // 2. Procesos y expedientes compartidos.
     priv.get('/api/procesos', async (req) => {
       const sinAcceso = new Set(procesosSinAcceso(req.usuarioId));
-      return procesosDe(req.usuarioId, false).map((p) => ({ ...p, sinAcceso: sinAcceso.has(p.radicado) }));
+      return procesosDe(req.usuarioId, false).map((p) => ({ ...paraMostrar(p), sinAcceso: sinAcceso.has(p.radicado) }));
     });
     priv.get<{ Params: { radicado: string } }>('/api/procesos/:radicado', async (req, rep) => {
       const f = db.prepare('SELECT * FROM procesos WHERE usuario_id = ? AND radicado = ?').get(req.usuarioId, req.params.radicado);
       if (!f) return rep.code(404).send({ error: 'No está en sus procesos' });
-      const p = filaAProceso(f);
+      const p = paraMostrar(filaAProceso(f));
       registrar(req.usuarioId, 'ver_proceso', { radicado: p.radicado });
       if (p.reservado) return { proceso: p, aviso: 'Proceso con reserva: consulte directamente en el despacho.' };
       return {

@@ -21,17 +21,18 @@ function adaptar(crudo: any): DatosMockCe {
   };
 }
 
-export async function leerMockCe(correoAbogado: string): Promise<DatosMockCe> {
+// null = no está configurada, así que no se consulta. Si falla, lanza un error: nunca devuelve "vacío".
+export async function leerMockCe(correoAbogado: string): Promise<DatosMockCe | null> {
   if (config.modoDatos === 'fixtures') {
     const f = join(config.carpetaFixtures, 'mock-ce', 'datos.json');
     const crudo = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
     return adaptar(crudo.correo === correoAbogado ? crudo : {});
   }
   // En modo vivo nunca se mezclan datos inventados con procesos reales.
-  if (!config.mockCe.baseUrl) return adaptar({});
+  if (!config.mockCe.baseUrl) return null;
   const url = new URL('/procesos', config.mockCe.baseUrl);
   url.searchParams.set('correo', correoAbogado);
-  const r = await fetch(url);
+  const r = await fetch(url, { signal: AbortSignal.timeout(config.mockCe.esperaMaximaMs) });
   if (!r.ok) throw new Error(`API mock CE: ${r.status}`);
   return adaptar(await r.json());
 }

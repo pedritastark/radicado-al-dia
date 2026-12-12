@@ -4,6 +4,9 @@ export type ModoDatos = 'fixtures' | 'vivo';
 
 export const config = {
   port: Number(process.env.PORT ?? 3001),
+  // Solo este equipo: el ingreso no comprueba de quién es el correo, así que no se abre a la red.
+  host: process.env.API_HOST || 'localhost',
+  sesionHoras: 12,
   frontendOrigin: (process.env.FRONTEND_ORIGIN ?? 'http://localhost:3000').split(',').map((x) => x.trim()),
   dbPath: process.env.DB_PATH ?? './data/app.db',
   modoDatos: (process.env.MODO_DATOS ?? 'fixtures') as ModoDatos,
@@ -41,6 +44,7 @@ export const config = {
 
   mockCe: {
     baseUrl: process.env.MOCK_CE_URL ?? '',
+    esperaMaximaMs: 30_000,
   },
 
   correo: {

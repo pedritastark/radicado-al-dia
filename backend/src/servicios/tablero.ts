@@ -1,8 +1,7 @@
-import { db } from '../db/index.js';
 import type { EstadoCobertura, Fuente } from '../domain/tipos.js';
 import { hoyBogota } from '../domain/fechas.js';
-import { accesos, agenda, cobertura, eventos, solicitudes } from './consultas.js';
-import { procesosDe } from './procesos.js';
+import { accesos, agenda, cobertura, eventos, solicitudes, ultimaTerminada } from './consultas.js';
+import { paraMostrar, procesosDe } from './procesos.js';
 import { resumen } from './resumen.js';
 
 export type EstadoFuente = 'ok' | 'parcial' | 'fallo' | 'pendiente' | 'sin_procesos';
@@ -14,13 +13,13 @@ export function tablero(usuarioId: string) {
   const novedades = eventos(usuarioId, { soloNoVistos: true, limite: 1000 });
   const acc = accesos(usuarioId);
   const audiencias = agenda(usuarioId);
-  const ultima = db.prepare("SELECT resumen, fin FROM corridas WHERE usuario_id = ? AND estado = 'terminada' AND modo != 'agregar' ORDER BY inicio DESC LIMIT 1").get(usuarioId) as any;
-  const correo = ultima ? JSON.parse(ultima.resumen).correos ?? null : null;
+  const ultima = ultimaTerminada(usuarioId);
+  const correo = ultima?.resumen.correos ?? null;
 
   const actualizando = (r.ultimaCorrida as any)?.estado === 'corriendo';
   // Sin revisión terminada hoy no se dice "revisado hoy".
   const sinRevisar: EstadoFuente = actualizando ? 'pendiente' : 'fallo';
-  const buzon: EstadoFuente = ultima && hoyBogota(new Date(ultima.fin)) === hoyBogota() ? 'ok' : sinRevisar;
+  const buzon: EstadoFuente = !ultima || hoyBogota(new Date(ultima.fin)) !== hoyBogota() ? sinRevisar : !correo ? 'fallo' : correo.ilegibles ? 'parcial' : 'ok';
 
   const portal = (id: Fuente, nombre: string, url: string) => {
     const todas = cob.filter((c) => c.fuente === id);
@@ -46,7 +45,7 @@ export function tablero(usuarioId: string) {
       publicaciones: portal('publicaciones', 'Publicaciones Procesales', 'https://publicacionesprocesales.ramajudicial.gov.co/'),
       correo: {
         nombre: 'Correo', estado: buzon, sinVer: novedades.filter((n) => n.fuente === 'correo').length,
-        oficiales: correo?.oficiales ?? 0, bloqueados: correo?.bloqueados ?? 0, porTipo: correo?.porTipo ?? {},
+        oficiales: correo?.oficiales ?? 0, bloqueados: correo?.bloqueados ?? 0, ilegibles: correo?.ilegibles ?? 0, porTipo: correo?.porTipo ?? {},
       },
     },
     novedades,
@@ -54,7 +53,7 @@ export function tablero(usuarioId: string) {
     audiencias,
     solicitudes: solicitudes(usuarioId),
     procesos: procesosDe(usuarioId, false).map((p) => ({
-      ...p,
+      ...paraMostrar(p),
       sinVer: novedades.filter((n) => n.radicado === p.radicado).length,
       acceso: acc.filter((a) => a.radicado === p.radicado).sort((a, b) => b.enviado.localeCompare(a.enviado))[0]?.estado ?? 'sin_acceso',
       proximaAudiencia: audiencias.find((a) => a.radicado === p.radicado)?.fechaHora ?? null,

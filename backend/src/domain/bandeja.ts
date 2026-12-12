@@ -39,6 +39,11 @@ export function jurisdiccionB(radicado: string, despacho: string | null): Jurisd
   return porCodigo[info?.especialidad ?? ''] ?? 'Otra';
 }
 
+// Familia se trata siempre como reservada, aunque la fuente no la marque: puede haber menores.
+export const esReservado = (p: { radicado: string; despacho: string | null; reservado: boolean }) =>
+  p.reservado || jurisdiccionB(p.radicado, p.despacho) === 'Familia';
+export const TITULO_RESERVA = 'Proceso con reserva';
+
 // Capitales por código DANE de departamento: respaldo cuando el directorio de la Rama no trae la ciudad.
 const CAPITALES: Record<string, string> = {
   '05': 'Medellín', '08': 'Barranquilla', '11': 'Bogotá', '13': 'Cartagena', '15': 'Tunja', '17': 'Manizales', '18': 'Florencia', '19': 'Popayán',
@@ -71,6 +76,18 @@ export function tipoNovedadB(titulo: string, categoria: CategoriaEvento): TipoNo
 const VACIAS = new Set(['que', 'de', 'del', 'la', 'el', 'los', 'las', 'y', 'a', 'en', 'por', 'para', 'se', 'al']);
 export const claveActuacion = (titulo: string) =>
   [...new Set(plano(titulo).split(/[^a-z0-9]+/).filter((p) => p && !VACIAS.has(p)))].sort().join(' ');
+
+// El correo que notifica una actuación y el registro de esa actuación en la fuente oficial.
+// "fallo" y "sentencia" son lo mismo; si cada uno nombra un acto distinto, no son la misma.
+const acto = (t: string) => (/\bauto\b/.test(t) ? 'auto' : /\b(sentencia|fallo)\b/.test(t) ? 'sentencia' : null);
+export function mismaNotificacion(correo: string, oficial: string): boolean {
+  const [c, o] = [plano(correo), plano(oficial)];
+  if (!/^notificacion/.test(c)) return false;
+  if (/^(envio de )?notificacion/.test(o)) return !acto(c) || !acto(o) || acto(c) === acto(o);
+  if (/\bprovidencia\b/.test(c)) return acto(o) !== null;
+  const otro = c.match(/\b(estado|traslado)\b/)?.[0];
+  return otro ? new RegExp(`\\b${otro}\\b`).test(o) : acto(c) !== null && acto(c) === acto(o);
+}
 
 const ZONA = '-05:00'; // Colombia no cambia de hora
 export const fechaIso = (f: string) => (f.length === 10 ? `${f}T00:00:00${ZONA}` : f);

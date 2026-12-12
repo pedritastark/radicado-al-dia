@@ -19,5 +19,5 @@ await app.register(rutasBandeja);
 // Si el servidor se cayó a mitad de una corrida, esa corrida no debe bloquear las siguientes.
 db.prepare("UPDATE corridas SET estado = 'fallida', fin = ? WHERE estado = 'corriendo'").run(ahora());
 iniciarProgramador();
-await app.listen({ port: config.port, host: '0.0.0.0' });
+await app.listen({ port: config.port, host: config.host });
 console.log(`API en http://localhost:${config.port} · datos: ${config.modoDatos}`);

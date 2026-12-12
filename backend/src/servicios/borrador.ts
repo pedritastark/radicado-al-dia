@@ -2,6 +2,7 @@ import { config } from '../config.js';
 import { db, registrar } from '../db/index.js';
 import { parsear } from '../domain/radicado.js';
 import { hoyBogota } from '../domain/fechas.js';
+import { nombreDespacho } from '../domain/texto.js';
 import { correoDelDespacho } from '../connectors/croma/apoyo.js';
 
 const formatoRadicado = (r: string) => r.replace(/^(\d{5})(\d{2})(\d{2})(\d{3})(\d{4})(\d{5})(\d{2})$/, '$1-$2-$3-$4-$5-$6-$7');
@@ -31,7 +32,7 @@ export async function borradorPedirAcceso(usuarioId: string, idAcceso: string | 
   const numero = formatoRadicado(radicado);
   const asunto = `Solicitud de ${acceso ? 'nuevo acceso' : 'acceso'} al expediente · Rad. ${numero}`;
   const cuerpo = [
-    despacho ? `Señores ${despacho}:` : 'Señores:',
+    despacho ? `Señores ${nombreDespacho(despacho)}:` : 'Señores:',
     '',
     `Respetuosamente solicito se me comparta ${acceso ? 'nuevamente ' : ''}el acceso al expediente electrónico del proceso con radicado ${numero}.`,
     ...(acceso ? [`El acceso enviado el ${fechaTexto(acceso.enviado)}${acceso.vence ? ` ${acceso.vence < hoyBogota() ? 'venció' : 'vence'} el ${fechaTexto(acceso.vence)}` : ' ya no está disponible'}.`] : []),

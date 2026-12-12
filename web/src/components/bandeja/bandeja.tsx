@@ -110,7 +110,7 @@ export function Bandeja() {
 
 function Contenido({ datos, error, cambiar, recargar }: { datos: DatosBandeja; error: string; cambiar: Cambiar; recargar: () => Promise<void> }) {
   const router = useRouter();
-  const { usuario, procesos, novedades, solicitudes, audiencias, cobertura, actualizando, ultimaSincronizacion } = datos;
+  const { usuario, procesos, novedades, solicitudes, audiencias, cobertura, actualizando, ultimaSincronizacion, avisosRevision } = datos;
   const [carpeta, setCarpeta] = useState<Carpeta>("resumen");
   const [seleccion, setSeleccion] = useState<Seleccion>(null);
   const [busqueda, setBusqueda] = useState("");
@@ -351,6 +351,15 @@ function Contenido({ datos, error, cambiar, recargar }: { datos: DatosBandeja; e
             </button>
           </div>
         )}
+        {!actualizando && avisosRevision.length > 0 && (
+          <div role="status" className="shrink-0 space-y-1 border-b bg-amber-50 px-4 py-2 text-xs text-amber-900 md:px-6">
+            {avisosRevision.map((a) => (
+              <p key={a} className="flex items-start gap-2">
+                <TriangleAlert className="mt-px size-3.5 shrink-0" /> {a}
+              </p>
+            ))}
+          </div>
+        )}
         {(actualizando || recienTerminada) && (
           <div role="status" className="relative shrink-0 border-b bg-muted/60 px-4 py-2 text-xs md:px-6">
             {actualizando ? (
@@ -366,6 +375,8 @@ function Contenido({ datos, error, cambiar, recargar }: { datos: DatosBandeja; e
                   Ver cuáles
                 </button>
               </span>
+            ) : avisosRevision.length > 0 ? (
+              <span>Revisión terminada.</span>
             ) : (
               <span className="flex items-center gap-2 text-emerald-800">
                 <Check className="size-3.5" /> Procesos actualizados. La bandeja ya muestra lo último de las fuentes.
