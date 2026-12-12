@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowUpDown, CheckCheck, ChevronDown, Layers, Plus } from "lucide-react";
+import { ArrowUpDown, ChevronDown, Layers, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -15,11 +15,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  AUDIENCIAS,
   ETAPAS,
-  NOVEDADES,
   ORDEN_ACCESO,
-  SOLICITUDES,
   diaMes,
   diasHasta,
   tieneEtapas,
@@ -27,9 +24,12 @@ import {
   fechaLarga,
   formatoRadicado,
   hora,
-  procesoPorId,
+  primeraFecha,
   textoAcceso,
+  textoModalidad,
+  ultimaFecha,
   type Proceso,
+  type Solicitud,
 } from "@/lib/data";
 import { COLOR_ETAPA } from "@/lib/etapas";
 import { CAMPOS_UBICACION, ubicacion, type CampoUbicacion } from "@/lib/ubicacion";
@@ -102,56 +102,13 @@ function Vacio({ texto }: { texto: string }) {
 
 const Radicado = ({ r }: { r: string }) => <span className="font-mono">{formatoRadicado(r)}</span>;
 
-export function ListaNovedades() {
-  const { busqueda, esNueva, marcarTodas } = useBandeja();
-  const items = NOVEDADES.filter((n) => coincide(procesoPorId(n.procesoId), busqueda, n.tipo)).sort(
-    (a, b) => +new Date(b.fecha) - +new Date(a.fecha)
-  );
-  const nuevas = items.filter((n) => esNueva(n.id)).length;
-  return (
-    <>
-      <Encabezado titulo="Novedades" detalle={nuevas ? `${nuevas} sin revisar desde tu última revisión` : "Estás al día"}>
-        {nuevas > 0 && (
-          <Button variant="ghost" size="sm" onClick={marcarTodas}>
-            <CheckCheck /> Marcar todo
-          </Button>
-        )}
-      </Encabezado>
-      {items.length === 0 && <Vacio texto="Ninguna novedad coincide con la búsqueda." />}
-      {items.map((n) => {
-        const p = procesoPorId(n.procesoId);
-        return (
-          <Fila
-            key={n.id}
-            sel={{ tipo: "novedad", id: n.id }}
-            nueva={esNueva(n.id)}
-            titulo={p.despacho}
-            fecha={fechaCorta(n.fecha)}
-            linea2={
-              <>
-                <span className="text-muted-foreground">{n.tipo} · </span>
-                {n.fuente}
-              </>
-            }
-            linea3={
-              <>
-                <Radicado r={p.radicado} /> · {n.fuente}
-              </>
-            }
-          />
-        );
-      })}
-    </>
-  );
-}
-
 type Agrupar = "vencimiento" | CampoUbicacion;
 const AGRUPAR: Record<Agrupar, string> = { vencimiento: "Urgencia del acceso", ...CAMPOS_UBICACION };
 const compararAcceso = (a: Proceso, b: Proceso) =>
   ORDEN_ACCESO[a.acceso.estado] - ORDEN_ACCESO[b.acceso.estado] || (a.acceso.vence ?? "").localeCompare(b.acceso.vence ?? "");
 
 export function ListaExpedientes() {
-  const { busqueda, procesos, solicitudesAcceso } = useBandeja();
+  const { busqueda, procesos } = useBandeja();
   const [filtro, setFiltro] = useState("todos");
   const [agrupar, setAgrupar] = useState<Agrupar>("vencimiento");
   const [cerrados, setCerrados] = useState<Set<string>>(new Set());
@@ -177,7 +134,7 @@ export function ListaExpedientes() {
         sel={{ tipo: "proceso", id: p.id }}
         titulo={p.despacho}
         linea2={
-          solicitudesAcceso[p.id] ? (
+          p.solicitudAcceso ? (
             <span className="text-muted-foreground">Nuevo acceso solicitado · esperando al despacho</span>
           ) : (
             <IndicadorAcceso estado={p.acceso.estado}>{textoAcceso(p)}</IndicadorAcceso>
@@ -186,7 +143,7 @@ export function ListaExpedientes() {
         linea3={
           <>
             <Radicado r={p.radicado} /> ·{" "}
-            {agrupar === "vencimiento" ? (p.reserva ? "Reservado" : p.clase) : agrupar === "departamento" ? u.municipio : u.departamento}
+            {agrupar === "vencimiento" ? (p.reserva ? "Reservado" : p.clase || p.jurisdiccion) : agrupar === "departamento" ? u.municipio : u.departamento}
           </>
         }
       />
@@ -278,20 +235,21 @@ type Orden = keyof typeof ORDENES;
 const diasDesde = (iso: string) => Math.max(0, -diasHasta(iso));
 
 export function ListaSolicitudes() {
-  const { busqueda } = useBandeja();
+  const { busqueda, solicitudes, procesoPorId } = useBandeja();
+  const conEtapas = (s: Solicitud) => tieneEtapas(procesoPorId(s.procesoId));
   const [etapa, setEtapa] = useState("todas");
   const [orden, setOrden] = useState<Orden>("reciente");
 
-  const base = SOLICITUDES.filter((s) => coincide(procesoPorId(s.procesoId), busqueda, s.asunto));
-  const ultimo = (x: (typeof SOLICITUDES)[number]) => +new Date(x.historial.at(-1)!);
+  const base = solicitudes.filter((s) => coincide(procesoPorId(s.procesoId), busqueda, s.asunto));
+  const ultimo = (s: Solicitud) => +new Date(ultimaFecha(s));
   const items = base
-    .filter((s) => etapa === "todas" || (etapa === "sin" ? !tieneEtapas(s) : tieneEtapas(s) && s.etapa === Number(etapa)))
+    .filter((s) => etapa === "todas" || (etapa === "sin" ? !conEtapas(s) : conEtapas(s) && s.etapa === Number(etapa)))
     .sort((a, b) => {
       switch (orden) {
         case "quieto":
           return ultimo(a) - ultimo(b);
         case "radicacion":
-          return +new Date(a.historial[0]) - +new Date(b.historial[0]);
+          return +new Date(primeraFecha(a)) - +new Date(primeraFecha(b));
         case "etapa":
           return a.etapa - b.etapa || ultimo(b) - ultimo(a);
         case "despacho":
@@ -300,7 +258,7 @@ export function ListaSolicitudes() {
           return ultimo(b) - ultimo(a);
       }
     });
-  const enTramite = SOLICITUDES.filter((s) => s.etapa < ETAPAS.length - 1).length;
+  const enTramite = solicitudes.filter((s) => s.etapa < ETAPAS.length - 1).length;
 
   return (
     <>
@@ -339,7 +297,7 @@ export function ListaSolicitudes() {
           >
             Todas {base.length}
           </button>
-          {base.some((s) => !tieneEtapas(s)) && (
+          {base.some((s) => !conEtapas(s)) && (
             <button
               onClick={() => setEtapa(etapa === "sin" ? "todas" : "sin")}
               aria-pressed={etapa === "sin"}
@@ -348,7 +306,7 @@ export function ListaSolicitudes() {
                 etapa === "sin" ? "bg-slate-600 text-white" : "text-muted-foreground hover:bg-muted hover:text-foreground"
               }`}
             >
-              Sin seguimiento {base.filter((s) => !tieneEtapas(s)).length}
+              Sin seguimiento {base.filter((s) => !conEtapas(s)).length}
             </button>
           )}
         </div>
@@ -356,7 +314,7 @@ export function ListaSolicitudes() {
           {/* Línea que une las etapas */}
           <span className="absolute top-[15px] right-[10%] left-[10%] h-0.5 rounded-full bg-border" aria-hidden />
           {ETAPAS.map((e, i) => {
-            const n = base.filter((s) => tieneEtapas(s) && s.etapa === i).length;
+            const n = base.filter((s) => conEtapas(s) && s.etapa === i).length;
             const on = etapa === String(i);
             const c = COLOR_ETAPA[i];
             return (
@@ -386,21 +344,21 @@ export function ListaSolicitudes() {
       {items.length === 0 && <Vacio texto="No hay solicitudes con ese filtro." />}
       {items.map((s) => {
         const p = procesoPorId(s.procesoId);
-        const d = diasDesde(s.historial.at(-1)!);
+        const d = diasDesde(ultimaFecha(s));
         const c = COLOR_ETAPA[s.etapa];
-        if (!tieneEtapas(s))
+        if (!conEtapas(s))
           return (
             <Fila
               key={s.id}
               sel={{ tipo: "solicitud", id: s.id }}
               titulo={s.asunto}
-              fecha={fechaCorta(s.historial[0])}
+              fecha={fechaCorta(primeraFecha(s))}
               linea2={
                 <span className="inline-flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-dashed px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
                     Sin seguimiento de etapas
                   </span>
-                  <span className="text-muted-foreground">radicado el {diaMes(s.historial[0])} · no es un proceso de SAMAI</span>
+                  <span className="text-muted-foreground">radicado el {diaMes(primeraFecha(s))} · no es un proceso de SAMAI</span>
                 </span>
               }
               linea3={
@@ -415,7 +373,7 @@ export function ListaSolicitudes() {
             key={s.id}
             sel={{ tipo: "solicitud", id: s.id }}
             titulo={s.asunto}
-            fecha={fechaCorta(s.historial.at(-1)!)}
+            fecha={fechaCorta(ultimaFecha(s))}
             linea2={
               <span className="inline-flex flex-wrap items-center gap-2">
                 <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium ${c.chip}`}>
@@ -451,10 +409,10 @@ function MiniEtapas({ etapa }: { etapa: number }) {
 }
 
 export function ListaAgenda() {
-  const { busqueda, seleccionar } = useBandeja();
+  const { busqueda, audiencias, procesoPorId, seleccionar } = useBandeja();
   const [dia, setDia] = useState<string | null>(null);
   const grupos = useMemo(() => {
-    const items = AUDIENCIAS.filter((a) => coincide(procesoPorId(a.procesoId), busqueda, a.tipo))
+    const items = audiencias.filter((a) => coincide(procesoPorId(a.procesoId), busqueda, a.tipo))
       .filter((a) => !dia || claveDia(a.fecha) === dia)
       .sort(
       (a, b) => +new Date(a.fecha) - +new Date(b.fecha)
@@ -465,10 +423,10 @@ export function ListaAgenda() {
       m.set(k, [...(m.get(k) ?? []), a]);
     }
     return [...m.entries()];
-  }, [busqueda, dia]);
+  }, [audiencias, procesoPorId, busqueda, dia]);
   return (
     <>
-      <Encabezado titulo="Agenda de audiencias" detalle={`${AUDIENCIAS.length} programadas`}>
+      <Encabezado titulo="Agenda de audiencias" detalle={`${audiencias.length} programadas`}>
         {dia && (
           <Button variant="ghost" size="sm" onClick={() => setDia(null)}>
             Ver todas
@@ -477,11 +435,11 @@ export function ListaAgenda() {
       </Encabezado>
       <div className="border-b px-4 py-4">
         <Calendario
-          audiencias={AUDIENCIAS}
+          audiencias={audiencias}
           seleccionado={dia}
           onSeleccionar={(d) => {
             setDia(d);
-            const primera = d && AUDIENCIAS.filter((a) => claveDia(a.fecha) === d).sort((a, b) => +new Date(a.fecha) - +new Date(b.fecha))[0];
+            const primera = d && audiencias.filter((a) => claveDia(a.fecha) === d).sort((a, b) => +new Date(a.fecha) - +new Date(b.fecha))[0];
             if (primera) seleccionar({ tipo: "audiencia", id: primera.id });
           }}
         />
@@ -503,7 +461,7 @@ export function ListaAgenda() {
                 linea2={p.despacho}
                 linea3={
                   <>
-                    {a.modalidad} · <Radicado r={p.radicado} />
+                    {textoModalidad(a)} · <Radicado r={p.radicado} />
                   </>
                 }
               />
@@ -520,29 +478,26 @@ export function ListaProcesos() {
   const [agregando, setAgregando] = useState(false);
   const [rad, setRad] = useState("");
   const [error, setError] = useState("");
+  const [enviando, setEnviando] = useState(false);
   const items = procesos
     .filter((p) => coincide(p, busqueda))
     .sort((a, b) => a.despacho.localeCompare(b.despacho, "es"));
 
-  function agregar(e: React.FormEvent) {
+  async function agregar(e: React.FormEvent) {
     e.preventDefault();
     const limpio = rad.replace(/\D/g, "");
     if (limpio.length !== 23) return setError("El radicado debe tener 23 dígitos.");
     if (procesos.some((p) => p.radicado === limpio)) return setError("Ese proceso ya está en tu lista.");
-    agregarProceso({
-      id: `x${limpio}`,
-      radicado: limpio,
-      despacho: "Juzgado 22 Civil Municipal de Bogotá",
-      correoDespacho: "cmpl22bt@cendoj.ramajudicial.gov.co",
-      ciudad: "Bogotá",
-      jurisdiccion: "Civil",
-      clase: "Verbal sumario",
-      fuente: "CPNU",
-      acceso: { estado: "sin_acceso" },
-    });
-    setRad("");
     setError("");
-    setAgregando(false);
+    setEnviando(true);
+    try {
+      await agregarProceso(limpio);
+      setRad("");
+      setAgregando(false);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+    setEnviando(false);
   }
 
   return (
@@ -566,7 +521,7 @@ export function ListaProcesos() {
           {error && <p className="text-xs text-destructive">{error}</p>}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" size="sm" onClick={() => setAgregando(false)}>Cancelar</Button>
-            <Button type="submit" size="sm">Consultar y agregar</Button>
+            <Button type="submit" size="sm" disabled={enviando}>{enviando ? "Agregando…" : "Consultar y agregar"}</Button>
           </div>
         </form>
       )}
@@ -575,7 +530,7 @@ export function ListaProcesos() {
           key={p.id}
           sel={{ tipo: "proceso", id: p.id }}
           titulo={p.despacho}
-          linea2={p.reserva ? "Proceso con reserva" : `${p.jurisdiccion} · ${p.clase}`}
+          linea2={p.reserva ? "Proceso con reserva" : [p.jurisdiccion, p.clase].filter(Boolean).join(" · ")}
           linea3={
             <>
               <Radicado r={p.radicado} /> · {p.jurisdiccion} · {p.fuente}

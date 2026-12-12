@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Check, Info, Loader2, Lock } from "lucide-react";
@@ -9,15 +9,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { FuentesConectadas } from "@/components/login/fuentes-conectadas";
-import { PROCESOS, USUARIO } from "@/lib/data";
+import { getBandeja, ingresar as iniciarSesion } from "@/lib/api";
 import { marca } from "@/lib/fuentes";
 
 // No esperamos la revisión de las fuentes (puede tardar minutos): se muestra lo guardado
 // y la bandeja se actualiza sola mientras termina.
-const PASOS = [
-  "Correo verificado en el Registro Nacional de Abogados",
-  `${PROCESOS.length} procesos guardados cargados`,
-];
+const PASOS = ["Ingreso con tu correo", "Procesos guardados"];
 
 export default function LoginPage() {
   const router = useRouter();
@@ -25,19 +22,11 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [paso, setPaso] = useState(-1);
 
-  useEffect(() => {
-    if (paso < 0) return;
-    if (paso >= PASOS.length) {
-      const t = setTimeout(() => router.push("/bandeja"), 350);
-      return () => clearTimeout(t);
-    }
-    const t = setTimeout(() => setPaso((p) => p + 1), 350);
-    return () => clearTimeout(t);
-  }, [paso, router]);
+  const [procesos, setProcesos] = useState<number | null>(null);
 
-  function ingresar(e?: React.FormEvent) {
-    e?.preventDefault();
-    const valor = correo.trim() || USUARIO.correo;
+  async function ingresar(e: React.FormEvent) {
+    e.preventDefault();
+    const valor = correo.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor)) {
       setError("Escribe un correo válido.");
       return;
@@ -45,6 +34,16 @@ export default function LoginPage() {
     setError("");
     setCorreo(valor);
     setPaso(0);
+    try {
+      await iniciarSesion(valor);
+      setPaso(1);
+      setProcesos((await getBandeja()).procesos.length);
+      setPaso(2);
+      router.push("/bandeja");
+    } catch (err) {
+      setPaso(-1);
+      setError((err as Error).message);
+    }
   }
 
   const conectando = paso >= 0;
@@ -144,6 +143,7 @@ export default function LoginPage() {
                         )}
                       </span>
                       {texto}
+                      {i === 1 && procesos !== null && `: ${procesos}`}
                     </li>
                   );
                 })}
@@ -154,7 +154,7 @@ export default function LoginPage() {
       </div>
 
       <footer className="px-6 py-4 text-xs text-muted-foreground lg:px-12">
-        Prototipo · GovTech Hackathon 2026 · Datos simulados
+        Prototipo · GovTech Hackathon 2026
       </footer>
       </section>
     </main>

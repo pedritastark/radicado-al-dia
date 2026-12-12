@@ -21,12 +21,35 @@ const DEPARTAMENTO: Record<string, string> = {
   "08": "Atlántico",
   "11": "Bogotá D.C.",
   "13": "Bolívar",
+  "15": "Boyacá",
   "17": "Caldas",
+  "18": "Caquetá",
+  "19": "Cauca",
+  "20": "Cesar",
+  "23": "Córdoba",
   "25": "Cundinamarca",
+  "27": "Chocó",
+  "41": "Huila",
+  "44": "La Guajira",
+  "47": "Magdalena",
+  "50": "Meta",
+  "52": "Nariño",
+  "54": "Norte de Santander",
   "63": "Quindío",
   "66": "Risaralda",
   "68": "Santander",
+  "70": "Sucre",
+  "73": "Tolima",
   "76": "Valle del Cauca",
+  "81": "Arauca",
+  "85": "Casanare",
+  "86": "Putumayo",
+  "88": "San Andrés y Providencia",
+  "91": "Amazonas",
+  "94": "Guainía",
+  "95": "Guaviare",
+  "97": "Vaupés",
+  "99": "Vichada",
 };
 
 /** Municipio sede → circuito y distrito judicial (jurisdicción ordinaria). */
@@ -59,7 +82,7 @@ export function ubicacion(p: Proceso): Ubicacion {
   const entidad = p.radicado.slice(5, 7);
   const departamento = DEPARTAMENTO[dep] ?? "Sin identificar";
   const m = MUNICIPIO[dane];
-  const municipio = m?.nombre ?? p.ciudad;
+  const municipio = m?.nombre || p.ciudad || "Sin identificar";
 
   if (entidad === "03") return { departamento, municipio, circuito: "No aplica (corporación)", distrito: "Nacional · Consejo de Estado" };
   const tribunal = entidad === "22" || entidad === "23" || dane.endsWith("000");

@@ -4,17 +4,28 @@ Prototipo para el reto **"Mis procesos al día"** (GovTech Hackathon 2026, track
 
 | Carpeta | Qué hay |
 |---|---|
-| `web/` | Front en Next.js (datos simulados en `web/src/lib/data.ts`) |
+| `web/` | Front en Next.js |
 | `backend/` | Servicio que consulta las fuentes |
-| `docs/` | Guía para el backend y acuerdos de integración |
+| `docs/` | Contrato de datos entre el front y el backend |
 
-## Correr el front
+## Correr el proyecto
+
+El front necesita el backend encendido. Con la configuración de ejemplo usa datos de prueba, sin internet ni claves.
 
 ```bash
+# Terminal 1
+cd backend
+npm install
+cp .env.example .env
+npm run dev   # http://localhost:3001
+
+# Terminal 2
 cd web
 npm install
 npm run dev   # http://localhost:3000
 ```
+
+Para entrar con los datos de prueba: `abogada.demo@ejemplo.co`.
 
 ## Cómo trabajamos
 

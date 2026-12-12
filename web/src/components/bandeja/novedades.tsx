@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, CheckCheck, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { NOVEDADES, diasHasta, fechaLarga, procesoPorId, type Novedad, type TipoNovedad } from "@/lib/data";
+import { diasHasta, fechaLarga, nombreFuente, type Novedad, type TipoNovedad } from "@/lib/data";
 import { useBandeja } from "./estado";
 import { coincide } from "./listas";
 import { Pill, TONO_TIPO } from "./pill";
@@ -24,15 +24,15 @@ function nombreDia(iso: string) {
 
 /** Lista de novedades tipo correo (columna izquierda). Al abrir una, el detalle va a la derecha. */
 export function NovedadesVista() {
-  const { busqueda, esNueva, marcarTodas, seleccion, seleccionar, archivadas, archivar } = useBandeja();
+  const { busqueda, novedades, procesoPorId, marcarTodas, seleccion, seleccionar, archivar } = useBandeja();
   const [tipo, setTipo] = useState<TipoNovedad | null>(null);
   const [cerrados, setCerrados] = useState<Set<string>>(new Set());
   const [deshacer, setDeshacer] = useState<Novedad | null>(null);
   const abierta = seleccion?.tipo === "novedad" ? seleccion.id : null;
 
-  const visibles = NOVEDADES.filter((n) => !archivadas.has(n.id) && coincide(procesoPorId(n.procesoId), busqueda, n.tipo));
+  const visibles = novedades.filter((n) => !n.archivada && coincide(procesoPorId(n.procesoId), busqueda, n.tipo));
   const items = visibles.filter((n) => !tipo || n.tipo === tipo).sort((a, b) => +new Date(b.fecha) - +new Date(a.fecha));
-  const nuevas = visibles.filter((n) => esNueva(n.id)).length;
+  const nuevas = visibles.filter((n) => !n.leida).length;
   const tipos = useMemo(() => [...new Set(visibles.map((n) => n.tipo))].sort((a, b) => ORDEN_TIPO.indexOf(a) - ORDEN_TIPO.indexOf(b)), [visibles]);
 
   const grupos = useMemo(() => {
@@ -98,7 +98,7 @@ export function NovedadesVista() {
 
       {grupos.map(([dia, lista]) => {
         const cerrado = cerrados.has(dia);
-        const sinLeer = lista.filter((n) => esNueva(n.id)).length;
+        const sinLeer = lista.filter((n) => !n.leida).length;
         return (
           <section key={dia}>
             <button
@@ -119,7 +119,6 @@ export function NovedadesVista() {
                   <FilaNovedad
                     key={n.id}
                     n={n}
-                    nueva={esNueva(n.id)}
                     abierta={abierta === n.id}
                     onAbrir={() => seleccionar({ tipo: "novedad", id: n.id })}
                     onListo={() => {
@@ -155,8 +154,9 @@ export function NovedadesVista() {
 }
 
 /** Fila tipo correo: despacho (en negrilla si no se ha leído), radicado, tipo y fuente. Solo metadatos. */
-function FilaNovedad({ n, nueva, abierta, onAbrir, onListo }: { n: Novedad; nueva: boolean; abierta: boolean; onAbrir: () => void; onListo: () => void }) {
-  const p = procesoPorId(n.procesoId);
+function FilaNovedad({ n, abierta, onAbrir, onListo }: { n: Novedad; abierta: boolean; onAbrir: () => void; onListo: () => void }) {
+  const p = useBandeja().procesoPorId(n.procesoId);
+  const nueva = !n.leida;
   return (
     <li className={`group/fila relative border-b ${abierta ? "bg-accent" : "hover:bg-muted/50"}`}>
       {abierta && <span className="absolute inset-y-0 left-0 w-0.5 bg-primary" aria-hidden />}
@@ -167,7 +167,7 @@ function FilaNovedad({ n, nueva, abierta, onAbrir, onListo }: { n: Novedad; nuev
           <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span className="font-mono">{radCorto(p.radicado)}</span>
             <Pill texto={n.tipo} tono={TONO_TIPO[n.tipo] ?? "gris"} className="px-2 text-[11px]" />
-            <span>{n.fuente === "Publicaciones Procesales" ? "Publicaciones" : n.fuente}</span>
+            <span>{nombreFuente(n.fuente)}</span>
           </span>
         </span>
       </button>

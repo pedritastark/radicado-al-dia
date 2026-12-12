@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { AHORA, type Audiencia } from "@/lib/data";
+import { ahora, type Audiencia } from "@/lib/data";
 
 const TZ = "America/Bogota";
 export const claveDia = (d: Date | string) => new Date(d).toLocaleDateString("en-CA", { timeZone: TZ });
@@ -22,7 +22,7 @@ export function Calendario({
   ventana?: number;
   compacto?: boolean;
 }) {
-  const hoy = claveDia(AHORA);
+  const hoy = claveDia(ahora());
   const [anio0, mes0] = hoy.split("-").map(Number);
   const [mes, setMes] = useState({ anio: anio0, mes: mes0 - 1 });
 
@@ -39,7 +39,7 @@ export function Calendario({
     ...Array(desfase).fill(null),
     ...Array.from({ length: diasMes }, (_, i) => `${mes.anio}-${String(mes.mes + 1).padStart(2, "0")}-${String(i + 1).padStart(2, "0")}`),
   ];
-  const finVentana = claveDia(new Date(AHORA.getTime() + ventana * 86400000));
+  const finVentana = claveDia(new Date(ahora().getTime() + ventana * 86400000));
   const titulo = primero.toLocaleDateString("es-CO", { month: "long", year: "numeric", timeZone: "UTC" });
 
   const mover = (d: number) =>

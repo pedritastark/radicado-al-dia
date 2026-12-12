@@ -1,31 +1,30 @@
 "use client";
 
 import { createContext, useContext } from "react";
-import type { Corrida, EstadoAcceso, Proceso } from "@/lib/data";
+import type { DatosBandeja } from "@/lib/api";
+import type { EstadoAcceso, Proceso } from "@/lib/data";
 
 export type Carpeta = "resumen" | "novedades" | "expedientes" | "solicitudes" | "agenda" | "procesos" | "cobertura";
 export type Seleccion = { tipo: "novedad" | "proceso" | "solicitud" | "audiencia"; id: string } | null;
 
-export interface BandejaCtx {
+/** Lo que devuelve GET /api/bandeja más las acciones. Cada acción cambia la pantalla de inmediato y se guarda en el servidor. */
+export interface BandejaCtx extends Omit<DatosBandeja, "aviso" | "ultimaRevision"> {
+  /** Toda novedad, solicitud y audiencia apunta a un proceso de la lista: lo garantiza la API. */
+  procesoPorId: (id: string) => Proceso;
   carpeta: Carpeta;
   irA: (c: Carpeta, s?: Seleccion) => void;
   seleccion: Seleccion;
   seleccionar: (s: Seleccion) => void;
-  leidas: Set<string>;
-  esNueva: (novedadId: string) => boolean;
   marcar: (novedadId: string, leida: boolean) => void;
   marcarTodas: () => void;
-  /** Novedades que el abogado ya dio por revisadas y quitó de la lista. */
-  archivadas: Set<string>;
+  /** Quita (o devuelve) una novedad que el abogado ya dio por revisada. */
   archivar: (id: string, si: boolean) => void;
   busqueda: string;
-  solicitudesAcceso: Record<string, string>;
-  enviarSolicitudAcceso: (procesoId: string) => void;
-  procesos: Proceso[];
-  agregarProceso: (p: Proceso) => void;
-  corridas: Corrida[];
-  corriendo: boolean;
-  pasoCorrida: number;
+  /** El abogado dice que ya pidió el acceso. La app nunca lo envía. */
+  confirmarSolicitudAcceso: (procesoId: string) => void;
+  /** Falla si el radicado no es válido. */
+  agregarProceso: (radicado: string) => Promise<void>;
+  /** Inicia una revisión de fuentes. Sigue por detrás mientras `actualizando` sea true. */
   ejecutar: () => void;
 }
 
