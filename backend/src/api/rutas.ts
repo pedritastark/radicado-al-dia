@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { db, nuevoId, registrar } from '../db/index.js';
 import { hoyBogota } from '../domain/fechas.js';
 import { parsear } from '../domain/radicado.js';
+import { consultaPublica, LimiteConsultas } from '../servicios/consulta-publica.js';
 import { AVISO_LEGAL } from '../domain/tipos.js';
 import { ingresar, requiereSesion } from './auth.js';
 import { agregarProceso } from './bandeja.js';
@@ -16,6 +17,19 @@ import { descubrirSamaiPorNombre } from '../connectors/croma/apoyo.js';
 
 export async function rutas(app: FastifyInstance) {
   app.get('/api/salud', async () => ({ ok: true }));
+
+  // Consulta pública por radicado, sin sesión: enlaces a las fuentes oficiales y lo básico de la CPNU.
+  app.get<{ Params: { radicado: string } }>('/api/publico/radicado/:radicado', async (req, rep) => {
+    // Detrás del túnel la IP real llega en cf-connecting-ip; detrás del front, en x-forwarded-for.
+    const ip = String(req.headers['cf-connecting-ip'] ?? String(req.headers['x-forwarded-for'] ?? '').split(',')[0] ?? '').trim() || req.ip;
+    try {
+      const r = await consultaPublica(req.params.radicado, ip);
+      return r ?? rep.code(400).send({ error: 'El radicado debe tener 23 dígitos.' });
+    } catch (e) {
+      if (e instanceof LimiteConsultas) return rep.code(429).send({ error: e.message });
+      throw e;
+    }
+  });
 
   // 1. Ingreso: crea la sesión y lanza la corrida por detrás. El avance se ve en /api/tablero (campo "actualizando").
   app.post<{ Body: { correo: string; cedula?: string; nombre?: string } }>('/api/ingreso', async (req, rep) => {

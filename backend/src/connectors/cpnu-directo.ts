@@ -149,3 +149,29 @@ export const cpnuDirecto: ConectorNovedades = {
     return salida;
   },
 };
+
+// Consulta pública (página /consulta, sin sesión): solo lo básico del proceso, nunca sujetos ni anotaciones.
+// Usa la misma fila que las revisiones: una petición a la vez, con pausa.
+export interface DatosBasicosCpnu {
+  encontrado: boolean;
+  reservado: boolean;
+  despacho?: string | null;
+  departamento?: string | null;
+  clase?: string | null;
+  fechaRadicacion?: string | null;
+  ultimaActuacion?: string | null;
+}
+export async function datosBasicos(radicado: string): Promise<DatosBasicosCpnu> {
+  const registros = lista(await get(`Procesos/Consulta/NumeroRadicacion?numero=${radicado}&SoloActivos=false&pagina=1`), 'procesos')
+    .sort((a, b) => String(b.fechaUltimaActuacion ?? '').localeCompare(String(a.fechaUltimaActuacion ?? '')));
+  if (!registros.length) return { encontrado: false, reservado: false };
+  if (registros.some((r) => r.esPrivado)) return { encontrado: true, reservado: true };
+  const p = registros[0];
+  const detalle = await get(`Proceso/Detalle/${p.idProceso}`).catch(() => null);
+  return {
+    encontrado: true, reservado: false,
+    despacho: limpio(p.despacho), departamento: limpio(p.departamento),
+    clase: limpio(detalle?.claseProceso ?? detalle?.tipoProceso),
+    fechaRadicacion: dia(p.fechaProceso), ultimaActuacion: dia(p.fechaUltimaActuacion),
+  };
+}

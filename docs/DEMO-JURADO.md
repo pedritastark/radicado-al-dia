@@ -5,7 +5,7 @@ Así las consultas a la CPNU, SAMAI y Publicaciones salen desde Colombia, como e
 
 ## Qué ve el jurado
 
-- Entra con **su propio correo**. Su cuenta nace con una copia de los 22 procesos de demo: novedades, accesos, memoriales, audiencias y tareas.
+- La URL abre el ingreso con dos pestañas: **Abogados** (entra con **su propio correo**) y **Personas** (consulta pública por radicado, sin iniciar sesión). Su cuenta nace con una copia de los 22 procesos de demo: novedades, accesos, memoriales, audiencias y tareas.
 - Solo ve su cuenta. Lo que cambia un juez no lo ve otro.
 - Puede **agregar hasta 5 radicados reales** (botón **+** → Proceso). Cada uno se consulta en vivo en las fuentes oficiales.
 - **"Revisar ahora"** funciona una vez cada 10 minutos por cuenta.

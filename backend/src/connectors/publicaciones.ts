@@ -38,7 +38,7 @@ async function pagina(url: string): Promise<string> {
   throw new SinServicio(`Publicaciones Procesales: ${ultimo}`);
 }
 
-function urlBusqueda(despacho: string, desde: string, hasta: string, numero: number): string {
+export function urlBusqueda(despacho: string, desde: string, hasta: string, numero: number): string {
   const u = new URL(portal);
   for (const [k, v] of Object.entries({ p_p_id: NS, p_p_lifecycle: '0', p_p_state: 'normal', p_p_mode: 'view' })) u.searchParams.set(k, v);
   const filtros = {

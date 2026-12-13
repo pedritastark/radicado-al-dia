@@ -96,3 +96,26 @@ export const clavePush = () => pedir<{ clave: string }>("GET", "/push/clave");
 export const suscribirPush = (suscripcion: PushSubscriptionJSON) => pedir<{ ok: boolean; entregas: number }>("POST", "/push/suscripcion", { suscripcion });
 export const quitarPush = (endpoint: string) => pedir<{ ok: boolean }>("POST", "/push/quitar", { endpoint });
 export const probarPush = () => pedir<{ entregas: number }>("POST", "/push/prueba");
+
+/** Consulta pública por radicado (página /consulta, sin sesión). */
+export interface ConsultaPublica {
+  radicado: string;
+  jurisdiccion: string;
+  codigoDespacho: string;
+  anio: number;
+  instancia: string;
+  reservado: boolean;
+  cpnu: {
+    encontrado: boolean;
+    despacho?: string | null;
+    departamento?: string | null;
+    clase?: string | null;
+    fechaRadicacion?: string | null;
+    ultimaActuacion?: string | null;
+  } | null;
+  cpnuError: string | null;
+  despacho: { correo: string; ciudad: string | null } | null;
+  enlaces: { fuente: string; titulo: string; detalle: string; url: string; copiarRadicado?: boolean }[];
+  aviso: string;
+}
+export const consultaPublica = (radicado: string) => pedir<ConsultaPublica>("GET", `/publico/radicado/${encodeURIComponent(radicado)}`);
