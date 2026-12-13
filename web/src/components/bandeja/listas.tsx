@@ -13,7 +13,6 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   ETAPAS,
   ORDEN_ACCESO,
@@ -102,6 +101,13 @@ function Vacio({ texto }: { texto: string }) {
 
 const Radicado = ({ r }: { r: string }) => <span className="font-mono">{formatoRadicado(r)}</span>;
 
+const FILTROS_ACCESO: Record<string, { nombre: string; punto: string }> = {
+  todos: { nombre: "Todos", punto: "bg-slate-300" },
+  por_vencer: { nombre: "Por vencer", punto: "bg-amber-500" },
+  vencido: { nombre: "Vencidos", punto: "bg-red-600" },
+  sin_acceso: { nombre: "Sin acceso", punto: "ring-1 ring-inset ring-muted-foreground/60" },
+};
+
 type Agrupar = "vencimiento" | CampoUbicacion;
 const AGRUPAR: Record<Agrupar, string> = { vencimiento: "Urgencia del acceso", ...CAMPOS_UBICACION };
 const compararAcceso = (a: Proceso, b: Proceso) =>
@@ -110,7 +116,7 @@ const compararAcceso = (a: Proceso, b: Proceso) =>
 export function ListaExpedientes() {
   const { busqueda, procesos } = useBandeja();
   const [filtro, setFiltro] = useState("todos");
-  const [agrupar, setAgrupar] = useState<Agrupar>("vencimiento");
+  const [agrupar, setAgrupar] = useState<Agrupar>("circuito");
   const [cerrados, setCerrados] = useState<Set<string>>(new Set());
   const items = procesos
     .filter((p) => coincide(p, busqueda))
@@ -181,15 +187,31 @@ export function ListaExpedientes() {
           </DropdownMenuContent>
         </DropdownMenu>
       </Encabezado>
-      <div className="border-b px-4 pt-2">
-        <Tabs value={filtro} onValueChange={(v) => setFiltro(String(v))}>
-          <TabsList variant="line" className="h-9 w-full justify-start gap-4 p-0">
-            <TabsTrigger value="todos" className="flex-none px-0">Todos</TabsTrigger>
-            <TabsTrigger value="por_vencer" className="flex-none px-0">Por vencer {cuenta("por_vencer")}</TabsTrigger>
-            <TabsTrigger value="vencido" className="flex-none px-0">Vencidos {cuenta("vencido")}</TabsTrigger>
-            <TabsTrigger value="sin_acceso" className="flex-none px-0">Sin acceso {cuenta("sin_acceso")}</TabsTrigger>
-          </TabsList>
-        </Tabs>
+      <div className="flex items-center gap-2 border-b px-4 py-2 text-xs">
+        <DropdownMenu>
+          <DropdownMenuTrigger className="-ml-1 flex h-7 items-center gap-1.5 rounded-md px-1 font-medium outline-none hover:text-foreground/80 focus-visible:ring-2 focus-visible:ring-ring">
+            {filtro !== "todos" && <span className={`size-2 rounded-full ${FILTROS_ACCESO[filtro].punto}`} />}
+            {FILTROS_ACCESO[filtro].nombre}
+            <span className="tabular-nums text-muted-foreground">{filtro === "todos" ? procesos.length : cuenta(filtro)}</span>
+            <ChevronDown className="size-3.5 text-muted-foreground" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-52">
+            <DropdownMenuRadioGroup value={filtro} onValueChange={(v) => setFiltro(String(v))}>
+              {Object.entries(FILTROS_ACCESO).map(([k, f]) => (
+                <DropdownMenuRadioItem key={k} value={k} closeOnClick>
+                  <span className={`size-2 shrink-0 rounded-full ${f.punto}`} />
+                  {f.nombre}
+                  <span className="ml-auto pr-5 tabular-nums text-muted-foreground">{k === "todos" ? procesos.length : cuenta(k)}</span>
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {filtro !== "todos" && (
+          <button onClick={() => setFiltro("todos")} className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+            Quitar filtro
+          </button>
+        )}
       </div>
       {items.length === 0 && <Vacio texto="No hay expedientes en esta vista." />}
       {agrupar === "vencimiento"
@@ -211,7 +233,7 @@ export function ListaExpedientes() {
                   className="sticky top-0 z-10 flex w-full items-center gap-1.5 border-b bg-muted/80 px-3 py-1.5 text-left text-xs font-semibold backdrop-blur hover:bg-muted"
                 >
                   <ChevronDown className={`size-3.5 text-muted-foreground transition-transform ${cerrado ? "-rotate-90" : ""}`} />
-                  <span className="truncate">{g}</span>
+                  <span className="truncate">{agrupar === "circuito" && !g.startsWith("No aplica") ? `Circuito de ${g}` : agrupar === "distrito" && !g.startsWith("Nacional") ? `Distrito de ${g}` : g}</span>
                   <span className="font-normal text-muted-foreground">· {lista.length}</span>
                 </button>
                 {!cerrado && lista.map(fila)}

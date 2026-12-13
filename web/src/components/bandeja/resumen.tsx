@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowUpRight, CalendarClock, CalendarDays, FolderLock, Inbox, Landmark, Send, Video } from "lucide-react";
+import { ArrowUpRight, CalendarClock, Landmark, Video } from "lucide-react";
 import {
   ETAPAS,
   ahora,
@@ -10,15 +10,14 @@ import {
   tieneEtapas,
   fechaLarga,
   hora,
-  nombreFuente,
   primeraFecha,
   textoModalidad,
   ultimaFecha,
   type Audiencia,
   type Solicitud,
 } from "@/lib/data";
-import { COLOR_ETAPA } from "@/lib/etapas";
 import { Calendario, claveDia } from "./calendario";
+import { TortaEstados } from "./torta-estados";
 import { Pill, TONO_ETAPA, TONO_TIPO, type Tono } from "./pill";
 import { useBandeja, type Carpeta } from "./estado";
 
@@ -108,23 +107,6 @@ export function Resumen() {
             );
           });
 
-  // ----- Indicadores -----
-  const porFuente = [...new Set(novedades.map((x) => x.fuente))]
-    .map((f) => ({ f, n: novedades.filter((x) => x.fuente === f).length }))
-    .sort((a, b) => b.n - a.n);
-  const vencidos = accesosPendientes.filter((p) => p.acceso.estado === "vencido").length;
-  const porVencer = accesosPendientes.length - vencidos;
-  const proximo = accesosPendientes.find((p) => p.acceso.estado === "por_vencer");
-  const dias7 = Array.from({ length: 8 }, (_, i) => {
-    const fecha = new Date(ahora().getTime() + i * 86400000);
-    const k = claveDia(fecha);
-    return { k, n: agenda.filter((a) => claveDia(a.fecha) === k).length, letra: fecha.toLocaleDateString("es-CO", { weekday: "narrow", timeZone: "America/Bogota" }) };
-  });
-  const maxDia = Math.max(1, ...dias7.map((d) => d.n));
-  const porEtapa = ETAPAS.slice(0, 4).map((e, i) => ({ e, n: memoriales.filter((s) => conEtapas(s) && s.etapa === i).length }));
-  const sinSeguimiento = memoriales.filter((s) => !conEtapas(s)).length;
-  const TONOS_ETAPA = COLOR_ETAPA.map((c) => c.punto);
-
   return (
     <div className="flex flex-col gap-4 p-4 md:p-6 lg:h-full lg:min-h-0">
       <h1 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{cap(fechaLarga(ahora().toISOString(), false))}</h1>
@@ -162,83 +144,8 @@ export function Resumen() {
           </Panel>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 lg:col-span-5">
-          <Indicador color="azul" icono={Inbox} valor={novedades.length} nombre="Novedades sin revisar" onClick={() => setPestana("novedades")} activo={pestana === "novedades"}>
-            <ul className="space-y-0.5">
-              {porFuente.map(({ f, n }) => (
-                <li key={f} className="grid grid-cols-[1fr_auto] items-center gap-x-2 text-[11px] text-slate-600" title={`${f}: ${n}`}>
-                  <span className="truncate">{nombreFuente(f)}</span>
-                  <span className="font-medium tabular-nums text-slate-900">{n}</span>
-                  <span className="col-span-2 h-1 rounded-full bg-blue-200/70">
-                    <span className="block h-full rounded-full bg-blue-600" style={{ width: `${(n / novedades.length) * 100}%` }} />
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </Indicador>
-
-          <Indicador color="rojo" icono={FolderLock} valor={accesosPendientes.length} nombre="Accesos por atender" onClick={() => setPestana("accesos")} activo={pestana === "accesos"}>
-            {proximo && (
-              <p className="mb-2.5 text-[11px] leading-snug text-slate-600">
-                Próximo a vencer: <span className="font-medium text-slate-900">{proximo.despacho}</span> · {diaMes(proximo.acceso.vence!)}
-              </p>
-            )}
-            <div className="flex h-2 gap-0.5" role="img" aria-label={`${vencidos} vencidos, ${porVencer} por vencer`}>
-              {vencidos > 0 && <span className="h-full rounded-l-full bg-rose-600" style={{ flex: vencidos }} title={`Vencidos: ${vencidos}`} />}
-              {porVencer > 0 && <span className="h-full rounded-r-full bg-amber-400" style={{ flex: porVencer }} title={`Por vencer: ${porVencer}`} />}
-            </div>
-            <div className="mt-2 flex gap-3 text-[11px] text-slate-600">
-              <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-rose-600" /> <b className="font-medium text-slate-900">{vencidos}</b> vencidos</span>
-              <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-amber-400" /> <b className="font-medium text-slate-900">{porVencer}</b> por vencer</span>
-            </div>
-          </Indicador>
-
-          <Indicador color="violeta" icono={CalendarDays} valor={semana.length} nombre="Audiencias esta semana" onClick={() => irA("agenda")}>
-            <div className="flex h-10 items-end gap-1" role="img" aria-label="Audiencias por día en los próximos 7 días">
-              {dias7.map((d, i) => (
-                <button
-                  key={d.k}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setDia(d.k);
-                  }}
-                  title={`${diaMes(`${d.k}T12:00:00-05:00`)}: ${d.n} audiencia${d.n === 1 ? "" : "s"}`}
-                  className="group flex flex-1 flex-col items-center gap-1"
-                >
-                  <span
-                    className={`w-full rounded-t-[4px] transition-colors ${d.n ? "bg-violet-600 group-hover:bg-violet-500" : "bg-violet-200"} ${dia === d.k ? "ring-2 ring-violet-300 ring-offset-1 ring-offset-slate-100" : ""}`}
-                    style={{ height: d.n ? `${(d.n / maxDia) * 22 + 6}px` : "3px" }}
-                  />
-                  <span className={`text-[10px] leading-none uppercase ${i === 0 ? "font-semibold text-violet-900" : "text-slate-500"}`}>{d.letra}</span>
-                </button>
-              ))}
-            </div>
-          </Indicador>
-
-          <Indicador color="verde" icono={Send} valor={memoriales.length} nombre="Memoriales en trámite" onClick={() => setPestana("memoriales")} activo={pestana === "memoriales"}>
-            <div className="flex h-2 gap-0.5" role="img" aria-label={porEtapa.map((x) => `${x.e}: ${x.n}`).join(", ")}>
-              {porEtapa.filter((x) => x.n).map((x, i, arr) => (
-                <span
-                  key={x.e}
-                  title={`${x.e}: ${x.n}`}
-                  className={`h-full ${TONOS_ETAPA[ETAPAS.indexOf(x.e as (typeof ETAPAS)[number])]} ${i === 0 ? "rounded-l-full" : ""} ${i === arr.length - 1 ? "rounded-r-full" : ""}`}
-                  style={{ flex: x.n }}
-                />
-              ))}
-            </div>
-            <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(88px,1fr))] gap-x-2 gap-y-0.5 text-[11px] text-slate-600">
-              {porEtapa.map((x, i) => (
-                <span key={x.e} className="flex items-center gap-1 whitespace-nowrap">
-                  <span className={`size-2 shrink-0 rounded-full ${TONOS_ETAPA[i]}`} /> {x.e} <b className="font-medium tabular-nums text-slate-900">{x.n}</b>
-                </span>
-              ))}
-              {sinSeguimiento > 0 && (
-                <span className="flex items-center gap-1 whitespace-nowrap" title="Solo los procesos de SAMAI informan la etapa">
-                  <span className="size-2 shrink-0 rounded-full border border-dashed border-slate-400" /> Sin seguimiento <b className="font-medium tabular-nums text-slate-900">{sinSeguimiento}</b>
-                </span>
-              )}
-            </div>
-          </Indicador>
+        <div className="lg:col-span-5">
+          <TortaEstados procesos={procesos} novedades={todas} onVer={() => irA("procesos")} />
         </div>
       </div>
 
@@ -276,54 +183,6 @@ export function Resumen() {
         </div>
       </section>
 
-    </div>
-  );
-}
-
-const COLORES = {
-  azul: { tarjeta: "bg-slate-100 border-slate-200 hover:border-slate-300", chip: "bg-blue-600", numero: "text-blue-950", activo: "border-slate-400" },
-  rojo: { tarjeta: "bg-slate-100 border-slate-200 hover:border-slate-300", chip: "bg-rose-600", numero: "text-rose-950", activo: "border-slate-400" },
-  violeta: { tarjeta: "bg-slate-100 border-slate-200 hover:border-slate-300", chip: "bg-violet-600", numero: "text-violet-950", activo: "border-slate-400" },
-  verde: { tarjeta: "bg-slate-100 border-slate-200 hover:border-slate-300", chip: "bg-emerald-600", numero: "text-emerald-950", activo: "border-slate-400" },
-} as const;
-
-function Indicador({
-  valor,
-  nombre,
-  icono: Icono,
-  color,
-  onClick,
-  activo,
-  children,
-}: {
-  valor: number;
-  nombre: string;
-  icono: React.ElementType;
-  color: keyof typeof COLORES;
-  onClick: () => void;
-  activo?: boolean;
-  children: React.ReactNode;
-}) {
-  const c = COLORES[color];
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      aria-pressed={activo}
-      onClick={onClick}
-      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onClick())}
-      className={`flex cursor-pointer flex-col justify-between gap-1.5 rounded-xl border px-4 py-2.5 text-left transition-all outline-none hover:-translate-y-px focus-visible:ring-2 focus-visible:ring-ring ${c.tarjeta} ${activo ? c.activo : ""}`}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-xs font-medium text-slate-600">{nombre}</p>
-          <p className={`mt-0.5 text-[28px] leading-none font-semibold tracking-tight tabular-nums ${c.numero}`}>{valor}</p>
-        </div>
-        <span className={`flex size-7 shrink-0 items-center justify-center rounded-lg text-white ${c.chip}`}>
-          <Icono className="size-4" />
-        </span>
-      </div>
-      <div>{children}</div>
     </div>
   );
 }
