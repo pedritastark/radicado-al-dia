@@ -4,6 +4,7 @@ import { COLOR_ETAPA } from "@/lib/etapas";
 import { ubicacion } from "@/lib/ubicacion";
 import { useState } from "react";
 import { anotarEnBitacora, borradorAcceso, type BorradorAcceso } from "@/lib/api";
+import { riesgoAudiencia } from "@/lib/alertas";
 import {
   ArrowLeft,
   CalendarPlus,
@@ -17,15 +18,22 @@ import {
   Loader2,
   Mail,
   ShieldAlert,
+  History,
+  Star,
+  Video,
+  MapPin,
+  CircleHelp,
+  X,
+  ListPlus,
 } from "lucide-react";
+import { Dialog } from "@base-ui/react/dialog";
 import { cn } from "cn";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   ETAPAS,
   URL_FUENTE,
   canalAcceso,
-  diaMes,
-  tieneEtapas,
+  diaMes, solicitudConEtapas,
   diasHasta,
   fechaLarga,
   formatoRadicado,
@@ -36,18 +44,23 @@ import {
   textoModalidad,
   type Fuente,
   type Novedad,
+  type Audiencia,
   type Proceso,
+  NOMBRE_SISTEMA,
+  sistemaExpediente,
 } from "@/lib/data";
 import { IndicadorAcceso, useBandeja } from "./estado";
 import { LineaDeTiempo } from "./linea-tiempo";
+import { Pill, tonoUrgencia } from "./pill";
+import { TareasDelProceso, tipoSugerido } from "./tareas";
 
 /** Un enlace con aspecto de botón. cn resuelve los bordes que se pisan entre variantes, igual que en <Button>. */
 const boton = (v: Parameters<typeof buttonVariants>[0]) => cn(buttonVariants(v));
 
 export function Detalle() {
-  const { seleccion, usuario, procesos, novedades, solicitudes, audiencias } = useBandeja();
+  const { seleccion, procesos, novedades, solicitudes, audiencias, tareas } = useBandeja();
   // Lo seleccionado puede salir de la lista al actualizarse los datos.
-  const lista = seleccion && { novedad: novedades, proceso: procesos, solicitud: solicitudes, audiencia: audiencias }[seleccion.tipo];
+  const lista = seleccion && { novedad: novedades, proceso: procesos, solicitud: solicitudes, audiencia: audiencias, tarea: tareas }[seleccion.tipo];
   if (!seleccion || !lista?.some((x) => x.id === seleccion.id)) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 px-8 text-center text-sm text-muted-foreground">
@@ -62,52 +75,15 @@ export function Detalle() {
     const n = novedades.find((x) => x.id === seleccion.id)!;
     const p = buscar(n.procesoId);
     return (
-      <Marco eyebrow={`Novedad · ${n.fuente}`} titulo={`${n.tipo} del ${diaMes(n.fecha)}`} proceso={p}>
-        <CuerpoNovedad n={n} />
+      <Marco eyebrow={`${fechaLarga(n.fecha, false)} · ${nombreFuente(n.fuente)}`} titulo={tituloNovedad(n, p)} proceso={p} acciones={<AccionesNovedad n={n} />}>
+        {(p.acceso.estado === "vencido" || p.acceso.estado === "por_vencer") && <AvisoAcceso p={p} />}
       </Marco>
     );
   }
 
   if (seleccion.tipo === "proceso") {
     const p = buscar(seleccion.id);
-    return (
-      <Marco
-        eyebrow={`Proceso · ${p.jurisdiccion}`}
-        titulo={p.reserva ? "Proceso con reserva" : p.clase || "Proceso"}
-        proceso={p}
-        acciones={<BotonFuente fuente={p.fuente} />}
-      >
-        <div className="grid gap-4 md:grid-cols-2">
-          <Cuadro titulo="Datos del proceso">
-            <FilaC k="Jurisdicción">{p.jurisdiccion}</FilaC>
-            <FilaC k="Clase">{p.reserva ? "Reservado" : p.clase || "Por confirmar"}</FilaC>
-            <FilaC k="Municipio / Sede">
-              {ubicacion(p).municipio} <span className="text-muted-foreground">· {ubicacion(p).departamento}</span>
-            </FilaC>
-            <FilaC k="Circuito">{ubicacion(p).circuito}</FilaC>
-            <FilaC k="Distrito">{ubicacion(p).distrito}</FilaC>
-            <FilaC k="Novedades desde">{p.fuente}</FilaC>
-          </Cuadro>
-          <Cuadro titulo="Despacho y representación">
-            <FilaC k="Despacho">{p.despacho}</FilaC>
-            <FilaC k="Correo">
-              <span className="break-all">{p.correoDespacho || "Por confirmar"}</span>
-            </FilaC>
-            <FilaC k="Tu cuenta">
-              <span className="break-all">{usuario.nombre || usuario.correo}</span>
-              {usuario.tarjeta && <span className="text-muted-foreground"> · {usuario.tarjeta}</span>}
-            </FilaC>
-            {p.reserva && (
-              <p className="flex items-start gap-2 py-1.5 text-xs text-muted-foreground">
-                <ShieldAlert className="mt-0.5 size-3.5 shrink-0" /> Proceso con reserva.
-              </p>
-            )}
-          </Cuadro>
-        </div>
-        <Acceso key={p.id} proceso={p} />
-        <LineaDeTiempo proceso={p} />
-      </Marco>
-    );
+    return <DetalleProceso key={p.id} p={p} />;
   }
 
   if (seleccion.tipo === "solicitud") {
@@ -120,7 +96,7 @@ export function Detalle() {
         proceso={p}
         acciones={<BotonFuente fuente={p.fuente} />}
       >
-        {!tieneEtapas(p) ? (
+        {!solicitudConEtapas(s, p) ? (
           <section>
             <TituloSeccion>Estado del trámite</TituloSeccion>
             <p className="mt-3 text-sm">
@@ -190,50 +166,171 @@ export function Detalle() {
 
   const a = audiencias.find((x) => x.id === seleccion.id)!;
   const p = buscar(a.procesoId);
-  const dias = diasHasta(a.fecha);
+  return <DetalleAudiencia a={a} p={p} />;
+}
+
+/**
+ * Detalle de una audiencia en una sola vista, sin scroll: cuándo (fecha, hora y cuánto falta),
+ * cómo (modalidad y sala o lugar), de qué proceso y si el expediente está abierto para prepararla.
+ */
+function DetalleAudiencia({ a, p }: { a: Audiencia; p: Proceso }) {
   return (
-    <Marco
-      eyebrow={`Audiencia · ${textoModalidad(a)}`}
-      titulo={a.tipo}
-      proceso={p}
-      acciones={
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => descargarIcs(a.tipo, a.fecha, p)}
-        >
-          <CalendarPlus /> Agregar a mi calendario
-        </Button>
-      }
-    >
-      <div>
-        <p className="text-xl font-semibold tracking-tight first-letter:uppercase">
-          {fechaLarga(a.fecha, false)}
-        </p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {hora(a.fecha)} ·{" "}
-          {dias === 0 ? "hoy" : dias === 1 ? "mañana" : `en ${dias} días`}
-        </p>
-      </div>
-      <Datos
-        filas={[
-          ["Modalidad", a.modalidad],
-          [
-            "Lugar o enlace",
-            a.lugar.startsWith("https://") ? (
-              <a key="sala" href={a.lugar} target="_blank" rel="noreferrer" className="text-primary underline underline-offset-4">
-                Abrir la sala virtual
-              </a>
-            ) : (
-              a.lugar
-            ),
-          ],
-          ["Fuente", a.fuente],
-        ]}
-        proceso={p}
-      />
-      <Acceso key={p.id} proceso={p} />
+    <Marco eyebrow="Audiencia" titulo={a.tipo} proceso={p} acciones={<AccionesAudiencia a={a} p={p} />}>
+      <FichaAudiencia a={a} p={p} />
     </Marco>
+  );
+}
+
+function AccionesAudiencia({ a, p }: { a: Audiencia; p: Proceso }) {
+  const pasada = diasHasta(a.fecha) < 0;
+  const sala = a.lugar.startsWith("https://") ? a.lugar : null;
+  if (pasada) return null;
+  return (
+    <>
+      {sala && (
+        <a href={sala} target="_blank" rel="noreferrer" className={boton({ size: "sm" })}>
+          <Video /> Entrar a la sala virtual
+        </a>
+      )}
+      <Button variant="outline" size="sm" onClick={() => descargarIcs(a.tipo, a.fecha, p)}>
+        <CalendarPlus /> Agregar a mi calendario
+      </Button>
+    </>
+  );
+}
+
+/** La tarjeta de la audiencia: hoja de calendario, hora, modalidad, datos del proceso y acceso al expediente. */
+function FichaAudiencia({ a, p }: { a: Audiencia; p: Proceso }) {
+  const dias = diasHasta(a.fecha);
+  const pasada = dias < 0;
+  const sala = a.lugar.startsWith("https://") ? a.lugar : null;
+  const d = new Date(a.fecha);
+  const mes = d.toLocaleDateString("es-CO", { month: "short", timeZone: "America/Bogota" }).replace(".", "");
+  const diaSemana = d.toLocaleDateString("es-CO", { weekday: "long", timeZone: "America/Bogota" });
+  const numero = d.toLocaleDateString("es-CO", { day: "numeric", timeZone: "America/Bogota" });
+  const falta = pasada ? `Hace ${-dias} ${dias === -1 ? "día" : "días"}` : dias === 0 ? "Hoy" : dias === 1 ? "Mañana" : `En ${dias} días`;
+  const Icono = a.modalidad === "Virtual" ? Video : a.modalidad === "Presencial" ? MapPin : CircleHelp;
+  const datos: [string, React.ReactNode][] = [
+    ["Proceso", p.reserva ? "Reservado" : p.clase || "Por confirmar"],
+    ["Jurisdicción", p.jurisdiccion],
+    ["Ciudad", p.ciudad || "Por confirmar"],
+    ["Fuente", nombreFuente(a.fuente)],
+  ];
+  return (
+    <div className="overflow-hidden rounded-xl border">
+      <div className="flex items-stretch">
+        {/* Hoja de calendario */}
+        <div className="flex w-24 shrink-0 flex-col items-center justify-center border-r bg-muted/40 py-4">
+          <span className="text-xs font-semibold uppercase tracking-wider text-primary">{mes}</span>
+          <span className="text-4xl leading-none font-semibold tracking-tight tabular-nums">{numero}</span>
+          <span className="mt-1 text-xs text-muted-foreground first-letter:uppercase">{diaSemana}</span>
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col justify-center gap-2 px-5 py-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-2xl font-semibold tracking-tight tabular-nums">{hora(a.fecha)}</span>
+            {pasada ? <Pill texto={falta} tono="gris" /> : <Pill texto={falta} tono={tonoUrgencia(dias)} />}
+          </div>
+          <p className="flex items-center gap-2 text-sm">
+            <Icono className="size-4 shrink-0 text-muted-foreground" />
+            <span className="font-medium">{textoModalidad(a)}</span>
+            <span className="min-w-0 truncate text-muted-foreground">
+              ·{" "}
+              {sala ? (
+                <a href={sala} target="_blank" rel="noreferrer" className="text-primary underline underline-offset-4">
+                  enlace de la sala
+                </a>
+              ) : (
+                a.lugar || "lugar por confirmar"
+              )}
+            </span>
+          </p>
+        </div>
+      </div>
+      <dl className="grid grid-cols-2 gap-px border-t bg-border sm:grid-cols-[1.6fr_1.3fr_0.8fr_1.3fr]">
+        {datos.map(([k, v]) => (
+          <div key={k} className="min-w-0 bg-card px-4 py-2.5">
+            <dt className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{k}</dt>
+            <dd className="mt-0.5 line-clamp-2 text-sm leading-snug" title={typeof v === "string" ? v : undefined}>
+              {v}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <div className="border-t px-4 py-3">
+        <Acceso key={`acceso-${p.id}`} proceso={p} compacto />
+      </div>
+    </div>
+  );
+}
+
+/** Si el expediente no se podrá abrir el día de la audiencia, se dice arriba, antes que todo. */
+function AvisoRiesgo({ a, p }: { a: Audiencia; p: Proceso }) {
+  const { audiencias } = useBandeja();
+  const r = riesgoAudiencia(p, audiencias, 365);
+  if (!r || r.audiencia.id !== a.id) return null;
+  const que = r.motivo === "sin_acceso" ? "No tienes acceso al expediente" : r.motivo === "vencido" ? `El acceso al expediente venció el ${diaMes(r.vence!)}` : `El acceso al expediente vence el ${diaMes(r.vence!)}, antes de esta audiencia`;
+  return (
+    <div className={`mx-6 mt-4 flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm ${p.solicitudAcceso ? "border-amber-200 bg-amber-50 text-amber-900" : "border-red-200 bg-red-50 text-red-900"}`}>
+      <ShieldAlert className="mt-0.5 size-4 shrink-0" />
+      <span>
+        <b className="font-semibold">{que}.</b>{" "}
+        {p.solicitudAcceso ? `Ya lo pediste el ${diaMes(p.solicitudAcceso)}: te avisamos cuando llegue el enlace.` : "Pídelo con tiempo para preparar la audiencia: el botón está abajo, en el acceso."}
+      </span>
+    </div>
+  );
+}
+
+/** La audiencia en un modal, sobre la agenda. */
+export function ModalAudiencia({ a, p, cerrar }: { a: Audiencia; p: Proceso; cerrar: () => void }) {
+  const { irA } = useBandeja();
+  const [copiado, setCopiado] = useState(false);
+  return (
+    <Dialog.Root open onOpenChange={(o) => !o && cerrar()}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/20 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 supports-backdrop-filter:backdrop-blur-xs" />
+        <Dialog.Popup className="fixed top-1/2 left-1/2 z-50 flex max-h-[92dvh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-y-auto rounded-xl border bg-popover shadow-xl transition duration-150 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0">
+          <div className="flex items-start justify-between gap-4 px-6 pt-5">
+            <div className="min-w-0">
+              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Audiencia</p>
+              <Dialog.Title className="mt-1 text-xl font-semibold tracking-tight text-balance">{a.tipo}</Dialog.Title>
+              <Dialog.Description render={<div />} className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+                <span className="text-foreground">{p.despacho}</span>
+                <span aria-hidden>·</span>
+                <button
+                  className="inline-flex items-center gap-1.5 font-mono text-xs hover:text-foreground"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(p.radicado);
+                    setCopiado(true);
+                    setTimeout(() => setCopiado(false), 1500);
+                  }}
+                  title="Copiar radicado"
+                >
+                  {formatoRadicado(p.radicado)}
+                  {copiado ? <Check className="size-3" /> : <Copy className="size-3" />}
+                </button>
+              </Dialog.Description>
+            </div>
+            <Dialog.Close className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Cerrar">
+              <X className="size-4" />
+            </Dialog.Close>
+          </div>
+          <AvisoRiesgo a={a} p={p} />
+          <div className="px-6 pt-4">
+            <FichaAudiencia a={a} p={p} />
+          </div>
+          <div className="flex flex-wrap items-center gap-2 px-6 pt-4">
+            <AccionesAudiencia a={a} p={p} />
+            <Button variant="ghost" size="sm" className="ml-auto" onClick={() => irA("procesos", { tipo: "proceso", id: p.id })}>
+              Ver proceso
+            </Button>
+          </div>
+          <p className="mx-6 mt-4 mb-5 flex gap-2 border-t pt-3 text-xs text-muted-foreground">
+            <Info className="mt-px size-3.5 shrink-0" />
+            Solo guardamos metadatos. El contenido del expediente permanece en la fuente oficial. Este aviso es informativo y no reemplaza la notificación judicial.
+          </p>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 
@@ -248,7 +345,7 @@ function Marco({
   titulo: string;
   proceso: Proceso;
   acciones?: React.ReactNode;
-  children: React.ReactNode;
+  children?: React.ReactNode;
 }) {
   const { seleccionar } = useBandeja();
   const [copiado, setCopiado] = useState(false);
@@ -285,7 +382,7 @@ function Marco({
         </button>
       </div>
       {acciones && <div className="mt-5 flex flex-wrap gap-2">{acciones}</div>}
-      <div className="mt-6 space-y-8 border-t pt-6">{children}</div>
+      {children && <div className="mt-6 space-y-8 border-t pt-6">{children}</div>}
       <p className="mt-10 flex gap-2 border-t pt-4 text-xs text-muted-foreground">
         <Info className="mt-px size-3.5 shrink-0" />
         Solo guardamos metadatos. El contenido del expediente permanece en la
@@ -343,7 +440,7 @@ function Datos({
   );
 }
 
-function Acceso({ proceso: p, soloAcciones }: { proceso: Proceso; soloAcciones?: boolean }) {
+function Acceso({ proceso: p, soloAcciones, compacto }: { proceso: Proceso; soloAcciones?: boolean; compacto?: boolean }) {
   const { confirmarSolicitudAcceso } = useBandeja();
   const [borrador, setBorrador] = useState<BorradorAcceso | null>(null);
   const [preparando, setPreparando] = useState(false);
@@ -351,7 +448,7 @@ function Acceso({ proceso: p, soloAcciones }: { proceso: Proceso; soloAcciones?:
   const [copiado, setCopiado] = useState(false);
   const pedida = p.solicitudAcceso;
   const canal = canalAcceso(p);
-  const sistema = canal === "samai" ? "SAMAI" : "SIUGJ";
+  const sistema = NOMBRE_SISTEMA[sistemaExpediente(p)];
   const { estado, vence, compartido, enlace } = p.acceso;
   const puedeAbrir = enlace && (estado === "vigente" || estado === "sin_vencimiento" || estado === "por_vencer");
 
@@ -372,16 +469,18 @@ function Acceso({ proceso: p, soloAcciones }: { proceso: Proceso; soloAcciones?:
 
   return (
     <section>
-      {!soloAcciones && <TituloSeccion>Acceso al expediente</TituloSeccion>}
-      <div className={`${soloAcciones ? "" : "mt-3"} flex flex-wrap items-center justify-between gap-4`}>
+      {!soloAcciones && !compacto && <TituloSeccion>Acceso al expediente</TituloSeccion>}
+      <div className={`${soloAcciones || compacto ? "" : "mt-3"} flex flex-wrap items-center justify-between gap-4`}>
         <div className={`text-sm ${soloAcciones ? "hidden" : ""}`}>
           <IndicadorAcceso estado={estado} className="font-medium">
             {textoAcceso(p)}
           </IndicadorAcceso>
           <p className="mt-1 text-muted-foreground">
             {compartido
-              ? `Enlace del SGDE recibido en tu correo el ${diaMes(compartido)}${vence ? ` · ${estado === "vencido" ? "venció" : "vence"} el ${fechaLarga(vence, false)}` : ""}`
-              : "No hay un enlace compartido a tu correo para este proceso."}
+              ? `Expediente en ${sistema} · enlace recibido en tu correo el ${diaMes(compartido)}${vence ? ` · ${estado === "vencido" ? "venció" : "vence"} el ${fechaLarga(vence, false)}` : " · sin fecha de vencimiento"}`
+              : canal === "samai"
+                ? "Expediente en SAMAI · el acceso se pide en la Ventanilla Virtual del Consejo de Estado."
+                : `Expediente en ${sistema} · el despacho aún no ha compartido el enlace a tu correo.`}
           </p>
         </div>
         {!borrador && (
@@ -410,14 +509,14 @@ function Acceso({ proceso: p, soloAcciones }: { proceso: Proceso; soloAcciones?:
 
       {borrador && borrador.canal !== "correo" && (
         <div className="mt-4 rounded-md border px-4 py-3 text-sm">
-          <p className="font-medium">Pídelo en {sistema}</p>
+          <p className="font-medium">Pídelo en SAMAI</p>
           <p className="mt-2 text-muted-foreground">{borrador.instrucciones}</p>
           <p className="mt-2 text-muted-foreground">
             Radicado: <span className="font-mono text-xs text-foreground">{formatoRadicado(p.radicado)}</span>
           </p>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
             <a href={borrador.url} target="_blank" rel="noreferrer" className={boton({ size: "sm" })}>
-              <ExternalLink /> Ir a {sistema}
+              <ExternalLink /> Ir a SAMAI
             </a>
             <div className="flex gap-2">
               <Button variant="ghost" size="sm" onClick={() => setBorrador(null)}>
@@ -478,8 +577,15 @@ function Acceso({ proceso: p, soloAcciones }: { proceso: Proceso; soloAcciones?:
       {pedida && (
         <p className="mt-4 flex items-center gap-2 rounded-md bg-muted px-3 py-2.5 text-sm">
           <Clock className="size-4 shrink-0 text-muted-foreground" />
-          Marcaste la solicitud como {canal === "correo" ? "enviada" : `hecha en ${sistema}`} el {diaMes(pedida)} a las {hora(pedida)}. Te
-          avisaremos cuando llegue el nuevo enlace.
+          <span className="flex-1">
+            Marcaste la solicitud como {canal === "correo" ? "enviada" : `hecha en ${sistema}`} el {diaMes(pedida)} a las {hora(pedida)}
+            {-diasHasta(pedida) >= 1 && ` (hace ${-diasHasta(pedida)} ${-diasHasta(pedida) === 1 ? "día" : "días"})`}. Te avisaremos cuando llegue el nuevo enlace.
+          </span>
+          {-diasHasta(pedida) >= 5 && !borrador && (
+            <Button variant="outline" size="sm" onClick={preparar} disabled={preparando}>
+              {preparando ? <Loader2 className="animate-spin" /> : <Mail />} Volver a pedir
+            </Button>
+          )}
         </p>
       )}
     </section>
@@ -511,132 +617,170 @@ function BotonLeida({ n }: { n: Novedad }) {
   );
 }
 
+/** La actuación tal como la registró la fuente, en mayúscula inicial. Con reserva, solo el tipo. */
+export function tituloNovedad(n: Novedad, p: Proceso) {
+  if (p.reserva) return n.tipo;
+  const t = n.titulo.trim();
+  return t === t.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase() : t;
+}
+
 /**
- * Detalle de una novedad, en línea debajo de su fila. Responde en orden:
- * 1. Lo esencial de un vistazo (franja de datos).
- * 2. Qué puedes abrir (actuación, documento y expediente, cada uno con su acción).
- * 3. De qué proceso es.
- * Solo metadatos: no se muestran la anotación textual ni las partes (traen nombres y cédulas),
- * ni la hora (las fuentes solo dan la fecha).
+ * Detalle de una novedad: qué pasó, en qué proceso y dónde verlo. Nada más.
+ * Solo metadatos: sin anotación ni partes, y sin hora (las fuentes solo dan la fecha).
  */
-export function CuerpoNovedad({ n }: { n: Novedad }) {
-  const { procesoPorId, irA } = useBandeja();
-  const p = procesoPorId(n.procesoId);
-  const fuentes = [n.fuente, ...(n.tambienEn ?? [])];
+export function AccionesNovedad({ n }: { n: Novedad }) {
+  const { irA, nuevaTarea } = useBandeja();
   const doc = n.documento;
-  const enlacesDoc = doc ? (doc.enlaces.length ? doc.enlaces : [doc.url || URL_FUENTE[doc.origen]]).filter(Boolean) : [];
-  // El enlace propio de la novedad va a la actuación; para las demás fuentes, a su página de consulta.
-  const enlaceDe = (f: Fuente) => (f === "Correo inscrito" ? undefined : (f === n.fuente && n.url) || URL_FUENTE[f]);
-
+  const enlaceDoc = doc ? doc.enlaces[0] || doc.url || URL_FUENTE[doc.origen] : undefined;
+  const enlace = n.fuente === "Correo inscrito" ? undefined : n.url || URL_FUENTE[n.fuente];
   return (
-    <div className="max-w-4xl space-y-6">
-      {/* 1. Franja con lo esencial */}
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-        <span className="font-medium">{n.tipo}</span>
-        <span className="text-muted-foreground/50">·</span>
-        <span>{diaMes(n.fecha)}</span>
-        <span className="text-muted-foreground/50">·</span>
-        <span className="text-muted-foreground">{fuentes.join(" y ")}</span>
-        <span className="text-muted-foreground/50">·</span>
-        <IndicadorAcceso estado={p.acceso.estado}>{textoAcceso(p)}</IndicadorAcceso>
-      </p>
-      {!p.reserva && n.titulo !== n.tipo && (
-        <p className="text-sm">
-          <span className="text-muted-foreground">Así la registró la fuente: </span>
-          {n.titulo}
-        </p>
+    <>
+      {enlace && (
+        <a href={enlace} target="_blank" rel="noreferrer" title={`Ver en ${nombreFuente(n.fuente)}`} className={boton({ size: "sm" })}>
+          <ExternalLink /> Ver
+        </a>
       )}
-
-      {/* 2. Qué puedes abrir */}
-      <section>
-        <Titulo>Qué puedes abrir</Titulo>
-        <ul className="mt-2 divide-y border-y">
-          {fuentes.map((f) => (
-            <Abrible
-              key={f}
-              icono={ExternalLink}
-              titulo={f === "Correo inscrito" ? "Correo del despacho" : `Actuación en ${f}`}
-              detalle={`${f === "Correo inscrito" ? "Recibido" : "Publicada"} el ${fechaLarga(n.fecha, false)}`}
-              accion={
-                enlaceDe(f) ? (
-                  <a href={enlaceDe(f)} target="_blank" rel="noreferrer" className={boton({ variant: "outline", size: "sm" })}>
-                    Abrir en {nombreFuente(f)}
-                  </a>
-                ) : (
-                  <span className="text-xs text-muted-foreground">En tu buzón</span>
-                )
-              }
-            />
-          ))}
-          <Abrible
-            icono={FileText}
-            titulo={doc ? "Tiene documento" : "Sin documento"}
-            detalle={
-              doc
-                ? `La fuente indica que la actuación trae documento. Se abre en ${nombreFuente(doc.origen)}; no guardamos su contenido.`
-                : "La fuente no indica documento para esta actuación."
-            }
-            accion={
-              <span className="flex flex-wrap justify-end gap-2">
-                {enlacesDoc.map((url, i) => (
-                  <a key={url} href={url} target="_blank" rel="noreferrer" className={boton({ variant: "outline", size: "sm" })}>
-                    Abrir documento{enlacesDoc.length > 1 && ` ${i + 1}`}
-                  </a>
-                ))}
-              </span>
-            }
-          />
-          <li className="py-3">
-            <div className="flex items-start gap-3">
-              <FolderOpen className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium">Expediente digital (SGDE)</p>
-                <p className="text-xs text-muted-foreground">
-                  {p.acceso.compartido
-                    ? `Enlace recibido el ${diaMes(p.acceso.compartido)} en tu correo inscrito${p.acceso.vence ? ` · ${p.acceso.estado === "vencido" ? "venció" : "vence"} el ${fechaLarga(p.acceso.vence, false)}` : ""}`
-                    : "No hay un enlace compartido a tu correo para este proceso."}
-                </p>
-                <div className="mt-2">
-                  <Acceso key={p.id} proceso={p} soloAcciones />
-                </div>
-              </div>
-            </div>
-          </li>
-        </ul>
-      </section>
-
-      {/* 3. Proceso */}
-      <section>
-        <Titulo>Proceso</Titulo>
-        <div className="mt-2 space-y-1 text-sm">
-          <p className="font-medium">{p.despacho}</p>
-          <p className="font-mono text-xs text-muted-foreground">{formatoRadicado(p.radicado)}</p>
-          {p.reserva ? (
-            <p className="flex items-start gap-2 pt-1 text-muted-foreground">
-              <ShieldAlert className="mt-0.5 size-4 shrink-0" /> Proceso sometido a reserva.
-            </p>
-          ) : (
-            <p className="text-muted-foreground">
-              {[p.jurisdiccion, p.clase, p.ciudad].filter(Boolean).join(" · ")}
-            </p>
-          )}
-        </div>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={() => irA("procesos", { tipo: "proceso", id: p.id })}>
-            <FolderOpen /> Ver proceso completo
-          </Button>
-          <BotonLeida n={n} />
-        </div>
-      </section>
-    </div>
+      {enlaceDoc && (
+        <a href={enlaceDoc} target="_blank" rel="noreferrer" className={boton({ variant: "outline", size: "sm" })}>
+          <FileText /> Documento
+        </a>
+      )}
+      <Button variant="outline" size="sm" onClick={() => nuevaTarea(n.procesoId, { tipo: tipoSugerido(n), desde: n.titulo })}>
+        <ListPlus /> Crear tarea
+      </Button>
+      <Button variant="outline" size="sm" onClick={() => irA("procesos", { tipo: "proceso", id: n.procesoId })}>
+        <FolderOpen /> Ver proceso
+      </Button>
+      <BotonLeida n={n} />
+    </>
   );
 }
 
-function Cuadro({ titulo, children }: { titulo: string; children: React.ReactNode }) {
+/** Solo si el acceso al expediente pide acción: para leer la actuación completa hay que entrar. */
+function AvisoAcceso({ p }: { p: Proceso }) {
+  if (p.acceso.estado !== "vencido" && p.acceso.estado !== "por_vencer") return null;
   return (
-    <section className="rounded-lg border px-4 py-3">
-      <h2 className="mb-1 text-xs font-semibold tracking-wider text-muted-foreground uppercase">{titulo}</h2>
-      <dl className="divide-y text-sm">{children}</dl>
+    <p className="text-sm">
+      <IndicadorAcceso estado={p.acceso.estado} className="font-medium">
+        Expediente en {NOMBRE_SISTEMA[sistemaExpediente(p)]}: {textoAcceso(p).toLowerCase()}
+      </IndicadorAcceso>
+    </p>
+  );
+}
+
+/** Detalle del proceso: la ficha y el acceso. El historial se abre aparte, en una vista limpia. */
+function DetalleProceso({ p }: { p: Proceso }) {
+  const [historial, setHistorial] = useState(false);
+  const titulo = p.reserva ? "Proceso con reserva" : p.clase || "Proceso";
+
+  if (historial) {
+    return (
+      <Marco
+        eyebrow={`Historial · ${titulo}`}
+        titulo="Línea de tiempo"
+        proceso={p}
+        acciones={
+          <Button variant="outline" size="sm" onClick={() => setHistorial(false)}>
+            <ArrowLeft /> Volver al proceso
+          </Button>
+        }
+      >
+        <LineaDeTiempo proceso={p} />
+      </Marco>
+    );
+  }
+
+  return (
+    <Marco
+      eyebrow={`Proceso · ${p.jurisdiccion}`}
+      titulo={titulo}
+      proceso={p}
+      acciones={
+        <>
+          <Button size="sm" onClick={() => setHistorial(true)}>
+            <History /> Ver historial
+          </Button>
+          <EstrellaBoton p={p} />
+        </>
+      }
+    >
+      <FichaProceso proceso={p} />
+      <Acceso proceso={p} />
+      <TareasDelProceso p={p} />
+    </Marco>
+  );
+}
+
+/** Botón con texto para destacar desde el detalle. */
+function EstrellaBoton({ p }: { p: Proceso }) {
+  const { destacar } = useBandeja();
+  return (
+    <Button variant="outline" size="sm" onClick={() => destacar(p.id, !p.destacado)} aria-pressed={!!p.destacado}>
+      <Star className={p.destacado ? "text-amber-500" : ""} fill={p.destacado ? "currentColor" : "none"} />
+      {p.destacado ? "Destacado" : "Destacar"}
+    </Button>
+  );
+}
+
+/** Ficha del proceso: un selector para ver una tabla a la vez, centrada. */
+function FichaProceso({ proceso: p }: { proceso: Proceso }) {
+  const { usuario } = useBandeja();
+  const [vista, setVista] = useState<"datos" | "despacho">("datos");
+  const opciones = [
+    ["datos", "Datos del proceso"],
+    ["despacho", "Despacho y representación"],
+  ] as const;
+  return (
+    <section>
+      <div className="flex justify-center">
+        <div role="tablist" aria-label="Ficha del proceso" className="inline-flex rounded-md border bg-muted/50 p-0.5 text-xs">
+          {opciones.map(([k, nombre]) => (
+            <button
+              key={k}
+              role="tab"
+              aria-selected={vista === k}
+              onClick={() => setVista(k)}
+              className={`rounded px-3 py-1.5 font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                vista === k ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {nombre}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div role="tabpanel" className="mx-auto mt-3 max-w-xl rounded-lg border px-4 py-2">
+        <dl className="divide-y text-sm">
+          {vista === "datos" ? (
+            <>
+            <FilaC k="Jurisdicción">{p.jurisdiccion}</FilaC>
+            <FilaC k="Clase">{p.reserva ? "Reservado" : p.clase || "Por confirmar"}</FilaC>
+            <FilaC k="Municipio / Sede">
+              {ubicacion(p).municipio} <span className="text-muted-foreground">· {ubicacion(p).departamento}</span>
+            </FilaC>
+            <FilaC k="Circuito">{ubicacion(p).circuito}</FilaC>
+            <FilaC k="Distrito">{ubicacion(p).distrito}</FilaC>
+            <FilaC k="Novedades desde">{p.fuente}</FilaC>
+            </>
+          ) : (
+            <>
+            <FilaC k="Despacho">{p.despacho}</FilaC>
+            <FilaC k="Correo">
+              <span className="break-all">{p.correoDespacho || "Por confirmar"}</span>
+            </FilaC>
+            <FilaC k="Tu cuenta">
+              <span className="break-all">{usuario.nombre || usuario.correo}</span>
+              {usuario.tarjeta && <span className="text-muted-foreground"> · {usuario.tarjeta}</span>}
+            </FilaC>
+            {p.reserva && (
+              <p className="flex items-start gap-2 py-1.5 text-xs text-muted-foreground">
+                <ShieldAlert className="mt-0.5 size-3.5 shrink-0" /> Proceso con reserva.
+              </p>
+            )}
+            </>
+          )}
+        </dl>
+      </div>
     </section>
   );
 }
@@ -647,33 +791,6 @@ function FilaC({ k, children }: { k: string; children: React.ReactNode }) {
       <dt className="text-muted-foreground">{k}</dt>
       <dd className="min-w-0">{children}</dd>
     </div>
-  );
-}
-
-function Titulo({ children }: { children: React.ReactNode }) {
-  return <h3 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">{children}</h3>;
-}
-
-function Abrible({
-  icono: Icono,
-  titulo,
-  detalle,
-  accion,
-}: {
-  icono: React.ElementType;
-  titulo: string;
-  detalle: string;
-  accion: React.ReactNode;
-}) {
-  return (
-    <li className="flex items-center gap-3 py-3">
-      <Icono className="size-4 shrink-0 text-muted-foreground" />
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{titulo}</p>
-        <p className="text-xs text-muted-foreground">{detalle}</p>
-      </div>
-      <div className="shrink-0">{accion}</div>
-    </li>
   );
 }
 
@@ -688,7 +805,7 @@ export function descargarIcs(titulo: string, iso: string, p: Proceso) {
   const ics = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//Radicado Al Dia//ES",
+    "PRODID:-//LitiGO//ES",
     "BEGIN:VEVENT",
     `UID:${p.radicado}-${f(ini)}`,
     `DTSTAMP:${f(new Date())}`,

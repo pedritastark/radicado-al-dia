@@ -11,6 +11,7 @@ import { leerMockCe } from '../connectors/mock-ce.js';
 import { procesarBuzon, type ResumenCorreos } from '../correo/procesar.js';
 import { asegurarProceso, completarDespachos, procesosDe } from './procesos.js';
 import { guardarAudiencia, guardarEvento, guardarResultado } from './novedades.js';
+import { enviarAvisosNuevos } from './avisos.js';
 
 // Conectores activos. La CPNU se consulta por su API pública; en modo fixtures se leen los datos guardados, sin red.
 function conectores(): ConectorNovedades[] {
@@ -34,6 +35,7 @@ export interface ResultadoCorrida {
   fallos?: number;
   avisos: string[]; // lo que no se pudo leer y no corresponde a un proceso de la lista
   porFuente: Record<string, { ok: number; fallo: number; na: number; nuevas: number }>;
+  segundos?: Record<string, number>; // cuánto tardó cada fuente, para ver cuál es el cuello de botella
 }
 
 // De los correos bloqueados solo se guarda cuántos fueron: pueden ser personales y no van a la base.
@@ -85,14 +87,18 @@ export async function ejecutarCorrida(usuarioId: string, modo = 'completa', solo
     }
 
     // 3. Novedades por conector, con fila de control por proceso.
+    // Las fuentes son servidores distintos: CPNU y SAMAI se consultan al mismo tiempo. Publicaciones va después
+    // de la CPNU porque usa lo que ella confirma (despacho y reserva). Cada portal sigue recibiendo una consulta a la vez.
     const misProcesos = () => procesosDe(usuarioId).filter((p) => !soloRadicado || p.radicado === soloRadicado);
     let procesos = misProcesos();
     res.procesos = procesos.length;
-    for (const c of conectores()) {
-      procesos = misProcesos(); // la CPNU puede haber actualizado el despacho o la reserva
+    res.segundos = {};
+    const revisar = async (c: ConectorNovedades) => {
+      const t0 = Date.now();
+      const actuales = misProcesos(); // la CPNU puede haber actualizado el despacho o la reserva
       const est = (res.porFuente[c.fuente] = { ok: 0, fallo: 0, na: 0, nuevas: 0 });
-      const aplicables = procesos.filter((p) => c.aplica(p));
-      for (const p of procesos.filter((p) => !c.aplica(p))) cobertura(usuarioId, p.radicado, c.fuente, 'na');
+      const aplicables = actuales.filter((p) => c.aplica(p));
+      for (const p of actuales.filter((p) => !c.aplica(p))) cobertura(usuarioId, p.radicado, c.fuente, 'na');
       for (const p of aplicables) cobertura(usuarioId, p.radicado, c.fuente, 'pend');
       const resultados = await c.consultar(aplicables);
       for (const r of resultados) {
@@ -102,19 +108,20 @@ export async function ejecutarCorrida(usuarioId: string, modo = 'completa', solo
           cobertura(usuarioId, r.radicado, c.fuente, 'ok', r.detalle ?? (n ? `${n} novedades` : 'sin novedades'));
         } else if (r.estado === 'no_encontrado') {
           est.na++;
-          const p = procesos.find((x) => x.radicado === r.radicado);
-          const detalle = p?.jurisdiccion === 'laboral_siugj' ? 'No está en la CPNU: probablemente en SIUGJ (novedades solo por correo)' : 'Esta fuente no tiene el radicado';
+          const p = actuales.find((x) => x.radicado === r.radicado);
+          const detalle = p?.jurisdiccion === 'laboral_siugj' ? 'No está en la CPNU: sus novedades llegan por los correos de notificación' : 'Esta fuente no tiene el radicado';
           cobertura(usuarioId, r.radicado, c.fuente, p?.jurisdiccion === 'laboral_siugj' ? 'falta' : 'na', detalle);
         } else {
           est.fallo++;
           cobertura(usuarioId, r.radicado, c.fuente, 'fallo', r.detalle.slice(0, 200));
         }
       }
-    }
-    // 4. Procesos de SIUGJ: su única fuente es el correo.
-    for (const p of procesos.filter((p: Proceso) => p.jurisdiccion === 'laboral_siugj')) {
-      cobertura(usuarioId, p.radicado, 'siugj', 'falta', 'SIUGJ no tiene API: novedades por los correos de notificación');
-    }
+      res.segundos![c.fuente] = Math.round((Date.now() - t0) / 1000);
+    };
+    const [cpnu, samai, publicaciones] = conectores();
+    await Promise.all([revisar(cpnu).then(() => revisar(publicaciones)), revisar(samai)]);
+    procesos = misProcesos();
+    // 4. SIUGJ queda fuera del alcance del reto: no se le asigna una fila de cobertura propia.
     // 5. Ciudad y correo de los juzgados nuevos, del directorio oficial.
     await completarDespachos(usuarioId, procesos);
 
@@ -125,6 +132,8 @@ export async function ejecutarCorrida(usuarioId: string, modo = 'completa', solo
     throw e;
   }
   registrar(usuarioId, 'corrida', { modo, procesos: res.procesos, novedades: res.novedades });
+  // Lo urgente que apareció en esta corrida llega como aviso del navegador, aunque LitiGO esté cerrado.
+  enviarAvisosNuevos(usuarioId).catch((e) => console.error('Avisos push:', e));
   return res;
 }
 

@@ -10,23 +10,32 @@ import { esperar } from './tipos.js';
 
 // Publicaciones Procesales no tiene API: se lee la página pública, por despacho y fechas.
 // Uso moderado: una petición a la vez, con pausa, y cada publicación se abre una sola vez (queda en la tabla publicaciones).
-const { portal, pausaMs, diasAtras, maxPaginas, esperaMaximaMs } = config.publicaciones;
+const { portal, pausaMs, diasAtras, maxPaginas, esperaMaximaMs, topeCorridaMs, despachosCaidos } = config.publicaciones;
+
+// El portal no contestó (caído o saturado): distinto de un despacho con datos raros.
+class SinServicio extends Error {}
+// Momento en que se acaba el tiempo de la corrida actual: ninguna petición nueva sale después.
+let limite = Infinity;
 const NS = 'co_com_avanti_efectosProcesales_PublicacionesEfectosProcesalesPortletV2_INSTANCE_BIyXQFHVaYaq';
 
 async function pagina(url: string): Promise<string> {
   let ultimo = '';
   for (let intento = 1; intento <= 2; intento++) {
+    if (Date.now() >= limite) throw new SinServicio('Publicaciones Procesales: se acabó el tiempo de la revisión');
     try {
       const r = await fetch(url, { signal: AbortSignal.timeout(esperaMaximaMs) });
       const html = await r.text();
       await esperar(pausaMs);
       if (r.ok) return html;
       ultimo = `HTTP ${r.status}`;
-      if (r.status !== 429 && r.status < 500) break; // un bloqueo no se insiste
-    } catch (e) { ultimo = String(e); }
-    if (intento < 2) await esperar(10_000);
+      if (r.status !== 429 && r.status < 500) throw new Error(`Publicaciones Procesales: ${ultimo}`); // un bloqueo no se insiste
+    } catch (e) {
+      if (e instanceof Error && e.message.startsWith('Publicaciones Procesales:')) throw e;
+      ultimo = e instanceof Error && e.name === 'TimeoutError' ? 'no respondió a tiempo' : 'sin conexión';
+    }
+    if (intento < 2) await esperar(5_000);
   }
-  throw new Error(`Publicaciones Procesales: ${ultimo}`);
+  throw new SinServicio(`Publicaciones Procesales: ${ultimo}`);
 }
 
 function urlBusqueda(despacho: string, desde: string, hasta: string, numero: number): string {
@@ -96,7 +105,15 @@ export const publicacionesProcesales: ConectorNovedades = {
       porDespacho.set(d, [...(porDespacho.get(d) ?? []), p]);
     }
     const salida: ResultadoConsulta[] = [];
+    limite = Date.now() + topeCorridaMs;
+    let caidos = 0;
     for (const [despacho, suyos] of porDespacho) {
+      // Portal caído o tiempo agotado: los despachos que faltan quedan "hoy no se revisó", sin más peticiones.
+      if (caidos >= despachosCaidos || Date.now() >= limite) {
+        const motivo = caidos >= despachosCaidos ? 'Publicaciones Procesales no respondió: hoy no se revisó' : 'No alcanzó el tiempo de la revisión: hoy no se revisó';
+        for (const p of suyos) salida.push({ radicado: p.radicado, estado: 'error', detalle: motivo });
+        continue;
+      }
       try {
         const publicaciones = await publicacionesDe(despacho);
         for (const p of suyos) {
@@ -104,10 +121,13 @@ export const publicacionesProcesales: ConectorNovedades = {
           const detalle = `Publicaciones del despacho en ${diasAtras} días: ${publicaciones.length}. Para revisar: ${actuaciones.length}.`;
           salida.push({ radicado: p.radicado, estado: 'ok', proceso: {}, actuaciones, detalle });
         }
+        caidos = 0;
       } catch (e) {
+        caidos = e instanceof SinServicio ? caidos + 1 : 0;
         for (const p of suyos) salida.push({ radicado: p.radicado, estado: 'error', detalle: e instanceof Error ? e.message : String(e) });
       }
     }
+    limite = Infinity;
     return salida;
   },
 };

@@ -1,26 +1,32 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Circle, Hand, Loader2, Lock, Minus, Play, X } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Check, ChevronDown, Circle, Hand, Loader2, Lock, Minus, RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   ESTADOS_MEDIO,
   HORARIO,
   MEDIOS,
+  ORDEN_ACCESO,
+  URL_FUENTE,
   cubierto,
+  diasHasta,
   fechaCorta,
   fechaLarga,
   formatoRadicado,
   hora,
+  nombreFuente,
   resultadoCobertura,
-  type Cobertura as Cuadro,
+  textoAcceso,
   type EstadoMedio,
+  type Fuente,
   type Medio,
   type Proceso,
 } from "@/lib/data";
-import { useBandeja } from "./estado";
+import { ultimaActuacionDe } from "@/lib/estado-procesal";
+import { IndicadorAcceso, useBandeja } from "./estado";
 
 const ICONO: Record<EstadoMedio, { icono: React.ElementType; clase: string }> = {
   ok: { icono: Check, clase: "text-emerald-700" },
@@ -41,209 +47,239 @@ function Marca({ estado, conTexto = false }: { estado: EstadoMedio; conTexto?: b
   );
 }
 
-const tieneEstado = (c: Cuadro[string], e: EstadoMedio) => Object.values(c).some((r) => r.estado === e);
-
 const cuando = (iso: string) => (fechaCorta(iso).includes(":") ? fechaCorta(iso) : `${fechaCorta(iso)} · ${hora(iso)}`);
 
+const PRINCIPALES: { medio: Medio; fuente: Fuente }[] = [
+  { medio: "cpnu", fuente: "CPNU" },
+  { medio: "samai", fuente: "SAMAI" },
+  { medio: "pub", fuente: "Publicaciones Procesales" },
+];
+
+// Un hecho, no un término: cuánto hace que el despacho no registra nada.
+const SIN_MOVIMIENTO = 180;
+
+const FILTROS = {
+  todos: "Todos",
+  no_revisado: "No revisados hoy",
+  sin_acceso: "Sin acceso vigente al expediente",
+  quieto: "Sin actuaciones en 6 meses",
+} as const;
+type Filtro = keyof typeof FILTROS;
+
+/**
+ * Revisión: lo que un litigante necesita para dar el día por cerrado.
+ * ¿Se revisó cada proceso hoy en las fuentes oficiales? ¿Qué fue lo último que pasó? ¿Puedo entrar al expediente?
+ */
 export function Cobertura() {
-  const { procesos, cobertura, corridas, proximaCorrida, actualizando, ejecutar, irA } = useBandeja();
-  const [filtro, setFiltro] = useState("todos");
+  const { procesos, novedades, cobertura, proximaCorrida, corridas, actualizando, ejecutar, irA } = useBandeja();
+  const [filtro, setFiltro] = useState<Filtro>("todos");
   const [abierto, setAbierto] = useState<Proceso | null>(null);
 
-  const ok = (p: Proceso) => cubierto(cobertura[p.id]);
-  const tiene = (p: Proceso, e: EstadoMedio) => tieneEstado(cobertura[p.id], e);
+  const ultimaRevision = corridas.find((c) => c.estado === "terminada")?.inicio;
   const base = procesos.filter((p) => cobertura[p.id]);
-  const revisados = base.filter(ok);
-  const conFallo = base.filter((p) => tiene(p, "fallo"));
-  const tuyos = base.filter((p) => tiene(p, "tuyo"));
-  const sinCubrir = base.filter((p) => !ok(p));
-  const ultima = corridas.find((c) => c.estado !== "corriendo");
+  const revisado = (p: Proceso) => cubierto(cobertura[p.id]);
+  const ultima = (p: Proceso) => ultimaActuacionDe(p, novedades);
+  const diasQuieto = (p: Proceso) => {
+    const u = ultima(p);
+    return u ? -diasHasta(u.fecha) : null;
+  };
+  const sinAcceso = (p: Proceso) => p.acceso.estado === "vencido" || p.acceso.estado === "sin_acceso";
+  const quieto = (p: Proceso) => (diasQuieto(p) ?? 0) > SIN_MOVIMIENTO;
+
+  const cumple: Record<Filtro, (p: Proceso) => boolean> = {
+    todos: () => true,
+    no_revisado: (p) => !revisado(p),
+    sin_acceso: sinAcceso,
+    quieto,
+  };
+  const cuenta = (f: Filtro) => base.filter(cumple[f]).length;
+  const noRevisados = base.filter((p) => !revisado(p));
 
   const filas = base
-    .filter((p) =>
-      filtro === "fallo" ? tiene(p, "fallo") : filtro === "tuyo" ? tiene(p, "tuyo") : filtro === "sin" ? !ok(p) : true
-    )
-    .sort((a, b) => Number(ok(a)) - Number(ok(b)) || a.despacho.localeCompare(b.despacho, "es"));
-
-  const aviso = [
-    { titulo: "Quedó revisado", texto: `${revisados.length} de ${base.length} procesos, en al menos una fuente principal.` , lista: [] as Proceso[] },
-    { titulo: "No se pudo revisar", texto: conFallo.length ? "Entran al reintento automático:" : "Todas las fuentes respondieron.", lista: conFallo },
-    { titulo: "Depende de ti", texto: tuyos.length ? "Necesitan algo de tu parte:" : "Nada pendiente de tu parte.", lista: tuyos },
-  ];
+    .filter(cumple[filtro])
+    .sort(
+      (a, b) =>
+        Number(revisado(a)) - Number(revisado(b)) ||
+        ORDEN_ACCESO[a.acceso.estado] - ORDEN_ACCESO[b.acceso.estado] ||
+        (ultima(b)?.fecha ?? "").localeCompare(ultima(a)?.fecha ?? "")
+    );
 
   return (
     <article className="mx-auto max-w-6xl px-5 py-8 md:px-10 md:py-10">
-      <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Seguimiento automatizado</p>
+      <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Seguimiento automático</p>
       <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Cobertura de la revisión</h1>
-          <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
-            Qué fuente alcanzó a revisar cada proceso. Si una fuente no respondió, se marca como fallo y se
-            reintenta. Nunca se muestra “sin novedades” cuando no se revisó.
-          </p>
-        </div>
+        <h1 className="text-2xl font-semibold tracking-tight">Revisión de procesos</h1>
         <Button onClick={ejecutar} disabled={actualizando}>
-          {actualizando ? <Loader2 className="animate-spin" /> : <Play />} {actualizando ? "Ejecutando…" : "Ejecutar ahora"}
+          {actualizando ? <Loader2 className="animate-spin" /> : <RefreshCw />} {actualizando ? "Revisando…" : "Revisar ahora"}
         </Button>
       </div>
 
-      {/* Estado de la corrida */}
-      <div className="mt-8 grid gap-x-8 gap-y-2 border-y py-4 text-sm sm:grid-cols-2">
-        <p>
-          <span className="text-muted-foreground">Última corrida · </span>
-          {ultima ? `${cuando(ultima.inicio)} · ${ultima.modo} · ${ultima.estado === "fallida" ? "No terminó" : ultima.duracion}` : "Aún no hay ninguna"}
-        </p>
-        <p className="sm:text-right">
-          <span className="text-muted-foreground">Próxima · </span>
-          <span className="first-letter:uppercase">{fechaLarga(proximaCorrida, false).split(",")[0]}</span> {hora(proximaCorrida)}
+      {/* Veredicto del día */}
+      <div className="mt-8 flex flex-wrap items-start justify-between gap-x-8 gap-y-2 border-y py-4 text-sm">
+        {noRevisados.length === 0 ? (
+          <p className="flex items-center gap-2">
+            <Check className="size-4 text-emerald-700" strokeWidth={2.5} />
+            Hoy se revisaron tus {base.length} procesos en las fuentes oficiales.
+          </p>
+        ) : (
+          <p className="flex items-start gap-2">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-red-700" />
+            <span>
+              <span className="font-medium text-red-700">
+                {noRevisados.length} de {base.length} procesos no se pudieron revisar hoy.
+              </span>{" "}
+              Consúltalos directamente en la fuente antes de dar el día por cerrado.
+            </span>
+          </p>
+        )}
+        <p className="text-muted-foreground">
+          {ultimaRevision && <>Última revisión {cuando(ultimaRevision)} · </>}
+          Próxima <span className="lowercase">{fechaLarga(proximaCorrida, false).split(",")[0]}</span> {hora(proximaCorrida)}
         </p>
       </div>
 
       {/* Cifras */}
       <dl className="mt-6 grid grid-cols-2 border-b sm:grid-cols-4">
-        {[
-          { n: `${revisados.length}/${base.length}`, t: "procesos revisados hoy" },
-          { n: conFallo.length, t: "con fallo, en reintento" },
-          { n: tuyos.length, t: "requieren tu acción" },
-          { n: sinCubrir.length, t: "sin cubrir por ninguna fuente" },
-        ].map((c, i) => (
-          <div key={c.t} className={`px-4 py-4 ${i % 2 === 1 ? "border-l" : ""} ${i === 2 ? "sm:border-l" : ""} ${i > 1 ? "border-t sm:border-t-0" : ""}`}>
-            <dd className="text-2xl font-semibold tabular-nums">{c.n}</dd>
+        {(
+          [
+            { n: `${base.length - noRevisados.length}/${base.length}`, t: "revisados hoy en fuente oficial", f: "todos" },
+            { n: noRevisados.length, t: "no se pudieron revisar: consulta manual", f: "no_revisado" },
+            { n: cuenta("sin_acceso"), t: "sin acceso vigente al expediente", f: "sin_acceso" },
+            { n: cuenta("quieto"), t: "sin actuaciones en más de 6 meses", f: "quieto" },
+          ] as { n: string | number; t: string; f: Filtro }[]
+        ).map((c, i) => (
+          <button
+            key={c.t}
+            onClick={() => setFiltro(c.f)}
+            className={`px-4 py-4 text-left transition-colors hover:bg-muted/50 ${i % 2 === 1 ? "border-l" : ""} ${i === 2 ? "sm:border-l" : ""} ${i > 1 ? "border-t sm:border-t-0" : ""}`}
+          >
+            <dd className={`text-2xl font-semibold tabular-nums ${c.f === "no_revisado" && noRevisados.length ? "text-red-700" : ""}`}>{c.n}</dd>
             <dt className="mt-0.5 text-xs text-muted-foreground">{c.t}</dt>
-          </div>
+          </button>
         ))}
       </dl>
 
-      {/* Aviso final de la corrida */}
+      {/* Tus procesos */}
       <section className="mt-10">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Aviso de la última corrida</h2>
-        <div className="mt-3 grid gap-6 sm:grid-cols-3">
-          {aviso.map((a) => (
-            <div key={a.titulo} className="text-sm">
-              <p className="font-medium">{a.titulo}</p>
-              <p className="mt-1 text-muted-foreground">{a.texto}</p>
-              {a.lista.length > 0 && (
-                <ul className="mt-2 space-y-1">
-                  {a.lista.map((p) => (
-                    <li key={p.id}>
-                      <button className="text-left hover:text-primary hover:underline underline-offset-4" onClick={() => setAbierto(p)}>
-                        {p.despacho}
-                      </button>
-                    </li>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Tus procesos</h2>
+          <div className="flex items-center gap-2 text-xs">
+            <DropdownMenu>
+              <DropdownMenuTrigger className="flex h-7 items-center gap-1.5 rounded-md px-1 font-medium outline-none hover:text-foreground/80 focus-visible:ring-2 focus-visible:ring-ring">
+                {FILTROS[filtro]}
+                <span className="tabular-nums text-muted-foreground">{cuenta(filtro)}</span>
+                <ChevronDown className="size-3.5 text-muted-foreground" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-72">
+                <DropdownMenuRadioGroup value={filtro} onValueChange={(v) => setFiltro(v as Filtro)}>
+                  {(Object.keys(FILTROS) as Filtro[]).map((f) => (
+                    <DropdownMenuRadioItem key={f} value={f} closeOnClick>
+                      {FILTROS[f]}
+                      <span className="ml-auto pr-5 tabular-nums text-muted-foreground">{cuenta(f)}</span>
+                    </DropdownMenuRadioItem>
                   ))}
-                </ul>
-              )}
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Cuadro de cobertura */}
-      <section className="mt-12">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Cuadro de cobertura</h2>
-          <Tabs value={filtro} onValueChange={(v) => setFiltro(String(v))}>
-            <TabsList variant="line" className="h-8 gap-4 p-0">
-              <TabsTrigger value="todos" className="flex-none px-0">Todos</TabsTrigger>
-              <TabsTrigger value="fallo" className="flex-none px-0">Con fallo {conFallo.length}</TabsTrigger>
-              <TabsTrigger value="tuyo" className="flex-none px-0">Tu acción {tuyos.length}</TabsTrigger>
-              <TabsTrigger value="sin" className="flex-none px-0">Sin cubrir {sinCubrir.length}</TabsTrigger>
-            </TabsList>
-          </Tabs>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {filtro !== "todos" && (
+              <button onClick={() => setFiltro("todos")} className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+                Quitar filtro
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="relative mt-3 overflow-x-auto border-y">
           <table className="w-full min-w-[860px] text-sm">
             <thead>
               <tr className="border-b text-left text-xs text-muted-foreground">
-                <th className="py-2.5 pr-4 font-medium">Proceso</th>
-                {MEDIOS.map((m) => (
-                  <th key={m.id} className="px-2 py-2.5 text-center font-medium" title={m.como}>
-                    {m.corto}
-                  </th>
-                ))}
-                <th className="py-2.5 pl-4 text-right font-medium">Resultado</th>
+                <th className="py-2.5 pr-4 pl-4 font-medium">Proceso</th>
+                <th className="py-2.5 pr-4 font-medium">Última actuación registrada</th>
+                <th className="py-2.5 pr-4 font-medium">Revisión de hoy</th>
+                <th className="py-2.5 font-medium">Expediente</th>
               </tr>
             </thead>
-            <tbody className="divide-y">
-              {filas.map((p) => {
-                const resultado = resultadoCobertura(cobertura[p.id]);
+            <tbody>
+              {filas.map((p, i) => {
+                const u = ultima(p);
+                const d = diasQuieto(p);
+                const c = cobertura[p.id];
+                const ok = PRINCIPALES.filter((x) => c[x.medio].estado === "ok");
+                const fallo = PRINCIPALES.filter((x) => c[x.medio].estado === "fallo");
                 return (
-                  <tr key={p.id} onClick={() => setAbierto(p)} className="cursor-pointer transition-colors hover:bg-muted/60">
-                    <td className="max-w-[300px] py-2.5 pr-4">
+                  <tr
+                    key={p.id}
+                    onClick={() => setAbierto(p)}
+                    className={`cursor-pointer align-top transition-colors ${
+                      // Filas intercaladas: azul marino suave y blanco. El texto conserva sus colores normales.
+                      i % 2 === 0 ? "bg-primary/10 hover:bg-primary/15" : "bg-card hover:bg-muted/60"
+                    }`}
+                  >
+                    <td className="max-w-[280px] py-3 pr-4 pl-4">
                       <p className="truncate">{p.despacho}</p>
                       <p className="font-mono text-xs text-muted-foreground">{formatoRadicado(p.radicado)}</p>
                     </td>
-                    {MEDIOS.map((m) => (
-                      <td key={m.id} className="px-2 py-2.5 text-center">
-                        <Marca estado={cobertura[p.id][m.id].estado} />
-                      </td>
-                    ))}
-                    <td className={`py-2.5 pl-4 text-right text-xs ${resultado === "Hoy no se revisó" ? "font-medium text-red-700" : "text-muted-foreground"}`}>
-                      {resultado}
+                    <td className="max-w-[260px] py-3 pr-4">
+                      {u ? (
+                        <>
+                          <p className="truncate">{u.titulo}</p>
+                          <p className={`text-xs tabular-nums ${d !== null && d > SIN_MOVIMIENTO ? "text-amber-800" : "text-muted-foreground"}`}>
+                            {fechaCorta(u.fecha)} · {d === 0 ? "hoy" : d === 1 ? "hace 1 día" : `hace ${d} días`}
+                          </p>
+                        </>
+                      ) : (
+                        <p className="text-muted-foreground">Ninguna fuente pública registra actuaciones</p>
+                      )}
+                    </td>
+                    <td className="py-3 pr-4">
+                      {revisado(p) ? (
+                        <p className="flex items-center gap-1.5">
+                          <Check className="size-3.5 text-emerald-700" strokeWidth={2.5} />
+                          {ok.map((x) => nombreFuente(x.fuente)).join(" · ")}
+                        </p>
+                      ) : resultadoCobertura(c) === "Revisando" ? (
+                        <p className="flex items-center gap-1.5 text-muted-foreground">
+                          <Loader2 className="size-3.5 animate-spin" /> Revisando…
+                        </p>
+                      ) : (
+                        <>
+                          <p className="font-medium text-red-700">{fallo.length ? "No se pudo revisar" : "Ninguna fuente pública lo tiene"}</p>
+                          {(fallo.length ? fallo : PRINCIPALES.filter((x) => c[x.medio].estado !== "na").slice(0, 1)).map((x) => (
+                            <a
+                              key={x.medio}
+                              href={URL_FUENTE[x.fuente]}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="mt-0.5 inline-flex items-center gap-1 text-xs text-primary underline-offset-2 hover:underline"
+                            >
+                              Consultar en {nombreFuente(x.fuente)} <ArrowUpRight className="size-3" />
+                            </a>
+                          ))}
+                        </>
+                      )}
+                    </td>
+                    <td className="py-3 pr-4">
+                      <IndicadorAcceso estado={p.acceso.estado}>{textoAcceso(p)}</IndicadorAcceso>
                     </td>
                   </tr>
                 );
               })}
+              {filas.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="py-10 text-center text-muted-foreground">
+                    Ningún proceso en esta categoría.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
-        <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
-          {(Object.keys(ESTADOS_MEDIO) as EstadoMedio[]).map((e) => (
-            <li key={e} className="flex items-center gap-1.5">
-              <Marca estado={e} /> {ESTADOS_MEDIO[e].nombre}
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {/* Corridas */}
-      <section className="mt-12 grid gap-10 lg:grid-cols-[1fr_280px]">
-        <div>
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Corridas recientes</h2>
-          <div className="relative mt-3 overflow-x-auto border-y">
-            <table className="w-full min-w-[560px] text-sm">
-              <thead>
-                <tr className="border-b text-left text-xs text-muted-foreground">
-                  <th className="py-2.5 pr-4 font-medium">Inicio</th>
-                  <th className="py-2.5 pr-4 font-medium">Modo</th>
-                  <th className="py-2.5 pr-4 font-medium">Duración</th>
-                  <th className="py-2.5 pr-4 text-right font-medium">Revisados</th>
-                  <th className="py-2.5 pr-4 text-right font-medium">Fallos</th>
-                  <th className="py-2.5 font-medium">Lanzada por</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {corridas.map((c) => (
-                  <tr key={c.id}>
-                    <td className="py-2.5 pr-4 tabular-nums">{cuando(c.inicio)}</td>
-                    <td className="py-2.5 pr-4">{c.modo}</td>
-                    <td className="py-2.5 pr-4 tabular-nums text-muted-foreground">{c.estado === "corriendo" ? "En curso" : c.estado === "fallida" ? "No terminó" : c.duracion}</td>
-                    <td className="py-2.5 pr-4 text-right tabular-nums">{c.estado === "terminada" ? `${c.revisados}/${c.total}` : "—"}</td>
-                    <td className={`py-2.5 pr-4 text-right tabular-nums ${c.fallos ? "text-red-700" : "text-muted-foreground"}`}>{c.fallos}</td>
-                    <td className="py-2.5 text-muted-foreground">{c.quien}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-        <div className="text-sm">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Horario programado</h2>
-          <p className="mt-3 text-muted-foreground">Lunes a viernes, hora de Bogotá.</p>
-          <ul className="mt-2 divide-y border-y">
-            {HORARIO.map((h) => (
-              <li key={h.hora} className="flex justify-between gap-4 py-2.5">
-                <span className="tabular-nums">{h.hora}</span>
-                <span className="text-muted-foreground">{h.modo}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
-            Consultas programadas, no masivas: pausas entre peticiones y pocos reintentos cuando una fuente no responde. TYBA y Justicia XXI
-            no se consultan.
-          </p>
-        </div>
+        <p className="mt-4 max-w-3xl text-xs leading-relaxed text-muted-foreground">
+          Se revisa de lunes a viernes, hora de Bogotá: {HORARIO.map((h) => `${h.hora} (${h.modo.toLowerCase()})`).join(", ")}. Fuentes:
+          CPNU, SAMAI y Publicaciones Procesales, con consultas programadas y no masivas. TYBA y Justicia XXI no se consultan. Los días sin
+          actuaciones son un dato, no un cómputo de términos.
+        </p>
       </section>
 
       <Sheet open={!!abierto} onOpenChange={(o) => !o && setAbierto(null)}>
@@ -254,7 +290,7 @@ export function Cobertura() {
               verProceso={() => {
                 const id = abierto.id;
                 setAbierto(null);
-                irA("expedientes", { tipo: "proceso", id });
+                irA("procesos", { tipo: "proceso", id });
               }}
             />
           )}
@@ -270,11 +306,11 @@ function DetalleCobertura({ p, verProceso }: { p: Proceso; verProceso: () => voi
   return (
     <>
       <SheetHeader className="border-b px-6 pt-6 pb-4">
-        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Cobertura de hoy</p>
+        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Revisión de hoy</p>
         <SheetTitle className="text-lg font-semibold">{p.despacho}</SheetTitle>
         <SheetDescription className="font-mono text-xs">{formatoRadicado(p.radicado)}</SheetDescription>
         <p className={`text-sm ${resultado === "Cubierto" ? "text-emerald-700" : resultado === "Hoy no se revisó" ? "font-medium text-red-700" : "text-muted-foreground"}`}>
-          {resultado === "Cubierto" ? "Cubierto por al menos una fuente principal" : resultado}
+          {resultado === "Cubierto" ? "Revisado hoy en al menos una fuente oficial" : resultado}
         </p>
         <Button variant="outline" size="sm" className="mt-2 w-fit" onClick={verProceso}>
           Ver proceso y acceso al expediente
@@ -283,9 +319,9 @@ function DetalleCobertura({ p, verProceso }: { p: Proceso; verProceso: () => voi
 
       <div className="space-y-8 px-6 pb-8">
         <section>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Resultado por fuente</h3>
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Fuentes consultadas</h3>
           <ul className="mt-2 divide-y border-y">
-            {MEDIOS.map((m) => {
+            {MEDIOS.filter((m) => c[m.id].estado !== "na").map((m) => {
               const r = c[m.id as Medio];
               return (
                 <li key={m.id} className={`py-3 ${r.estado === "na" ? "opacity-60" : ""}`}>
@@ -300,6 +336,9 @@ function DetalleCobertura({ p, verProceso }: { p: Proceso; verProceso: () => voi
               );
             })}
           </ul>
+          <p className="mt-3 text-xs text-muted-foreground">
+            No aplican a este proceso o no se consultan: {MEDIOS.filter((m) => c[m.id].estado === "na").map((m) => m.nombre).join(", ") || "—"}. La app no entra al expediente del SGDE: solo organiza el enlace que llega a tu correo.
+          </p>
         </section>
       </div>
     </>

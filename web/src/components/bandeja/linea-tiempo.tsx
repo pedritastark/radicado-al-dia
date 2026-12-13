@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { ArrowDownUp, Bot, Landmark, Lock, User } from "lucide-react";
-import { ETAPAS, MEDIOS, ahora, diaMes, fechaLarga, hora, nombreCorto, textoModalidad, tieneEtapas, type Proceso } from "@/lib/data";
+import { ETAPAS, MEDIOS, ahora, diaMes, fechaLarga, hora, nombreCorto, textoModalidad, solicitudConEtapas, NOMBRE_SISTEMA, sistemaExpediente, type Proceso } from "@/lib/data";
 import { useBandeja, type Seleccion } from "./estado";
 
 type Actor = "despacho" | "tu" | "sistema";
@@ -45,7 +45,7 @@ function sellar(eventos: Evento[]) {
  * y lo que registró el sistema. Es de solo adición: ninguna entrada se edita ni se borra.
  */
 export function LineaDeTiempo({ proceso: p }: { proceso: Proceso }) {
-  const { usuario, novedades, solicitudes, audiencias, cobertura, ultimaSincronizacion, seleccionar } = useBandeja();
+  const { usuario, novedades, solicitudes, audiencias, tareas, cobertura, ultimaSincronizacion, seleccionar, irA } = useBandeja();
   const [filtro, setFiltro] = useState<Actor | "todo">("todo");
   const [recientes, setRecientes] = useState(true);
 
@@ -54,9 +54,9 @@ export function LineaDeTiempo({ proceso: p }: { proceso: Proceso }) {
     const yo = nombreCorto(usuario);
 
     if (p.acceso.compartido)
-      ev.push({ clave: "compartido", fecha: p.acceso.compartido, actor: "despacho", quien: p.despacho, texto: `Compartió el expediente digital (SGDE) a tu correo inscrito${p.acceso.vence ? `, con acceso hasta el ${diaMes(p.acceso.vence)}` : ""}`, fuente: "Correo inscrito" });
+      ev.push({ clave: "compartido", fecha: p.acceso.compartido, actor: "despacho", quien: p.despacho, texto: `Compartió el expediente digital (${NOMBRE_SISTEMA[sistemaExpediente(p)]}) a tu correo inscrito${p.acceso.vence ? `, con acceso hasta el ${diaMes(p.acceso.vence)}` : ", sin fecha de vencimiento"}`, fuente: "Correo inscrito" });
     if (p.acceso.estado === "vencido" && p.acceso.vence)
-      ev.push({ clave: "vencio", fecha: p.acceso.vence, actor: "sistema", quien: "Radicado Al Día", texto: "El enlace del expediente venció" });
+      ev.push({ clave: "vencio", fecha: p.acceso.vence, actor: "sistema", quien: "LitiGO", texto: "El enlace del expediente venció" });
 
     for (const n of novedades.filter((x) => x.procesoId === p.id))
       ev.push({ clave: `n-${n.id}`, fecha: n.fecha, actor: "despacho", quien: p.despacho, texto: `${n.tipo}${n.documento ? " · tiene documento" : ""}`, soloFecha: true, fuente: [n.fuente, ...(n.tambienEn ?? [])].join(" y "), ir: { tipo: "novedad", id: n.id } });
@@ -65,9 +65,9 @@ export function LineaDeTiempo({ proceso: p }: { proceso: Proceso }) {
       const base = { soloFecha: true, fuente: s.canal, ir: { tipo: "solicitud" as const, id: s.id } };
       s.historial.forEach((f, i) => {
         // Fuera de SAMAI solo sabemos que se radicó: no hay etapas. Y una etapa puede no tener fecha.
-        if (!f || (i > 0 && !tieneEtapas(p))) return;
+        if (!f || (i > 0 && !solicitudConEtapas(s, p))) return;
         // Un memorial del proceso puede ser de cualquiera de las partes: solo es tuyo si el acuse llegó a tu correo.
-        if (i === 0 && s.canal === "Correo inscrito") ev.push({ ...base, clave: `s-${s.id}-0`, fecha: f, actor: "tu", quien: yo, texto: `Radicó: ${s.asunto}` });
+        if (i === 0 && (s.canal === "Correo inscrito" || s.canal === "Registrada por ti")) ev.push({ ...base, clave: `s-${s.id}-0`, fecha: f, actor: "tu", quien: yo, texto: `Radicó: ${s.asunto}` });
         else ev.push({ ...base, clave: `s-${s.id}-${i}`, fecha: f, actor: "despacho", quien: p.despacho, texto: `${s.asunto}: ${ETAPAS[i].toLowerCase()}` });
       });
     }
@@ -75,15 +75,23 @@ export function LineaDeTiempo({ proceso: p }: { proceso: Proceso }) {
     for (const a of audiencias.filter((x) => x.procesoId === p.id))
       ev.push({ clave: `au-${a.id}`, fecha: a.fecha, actor: "despacho", quien: p.despacho, texto: `${a.tipo} · ${textoModalidad(a).toLowerCase()}`, fuente: a.fuente, futuro: +new Date(a.fecha) > +ahora(), ir: { tipo: "audiencia", id: a.id } });
 
+    // Tareas: cuándo se crearon y cuándo se cumplieron o descartaron (las ediciones no van a la línea de tiempo).
+    for (const t of tareas.filter((x) => x.procesoId === p.id))
+      t.historial.forEach((h, i) => {
+        if (h.estado === "editada" || h.estado === "en_curso") return;
+        const verbo = h.estado === "pendiente" ? (i === 0 ? "Creó la tarea" : "Reabrió la tarea") : h.estado === "cumplida" ? "Completó la tarea" : "Descartó la tarea";
+        ev.push({ clave: `t-${t.id}-${i}`, fecha: h.fecha, actor: "tu", quien: yo, texto: `${verbo}: ${t.titulo}`, ...(i === 0 && (t.estado === "pendiente" || t.estado === "en_curso") && { ir: { tipo: "tarea" as const, id: t.id } }) });
+      });
+
     if (p.solicitudAcceso) ev.push({ clave: "sol-acceso", fecha: p.solicitudAcceso, actor: "tu", quien: yo, texto: "Marcó que pidió un nuevo acceso al expediente" });
 
     const c = cobertura[p.id];
     const revisadas = c ? MEDIOS.filter((m) => c[m.id].estado === "ok").map((m) => m.nombre) : [];
     if (ultimaSincronizacion && revisadas.length)
-      ev.push({ clave: "revision", fecha: ultimaSincronizacion, actor: "sistema", quien: "Radicado Al Día", texto: `Revisó el proceso en ${revisadas.join(" y ")}` });
+      ev.push({ clave: "revision", fecha: ultimaSincronizacion, actor: "sistema", quien: "LitiGO", texto: `Revisó el proceso en ${revisadas.join(" y ")}` });
 
     return ev;
-  }, [p, usuario, novedades, solicitudes, audiencias, cobertura, ultimaSincronizacion]);
+  }, [p, usuario, novedades, solicitudes, audiencias, tareas, cobertura, ultimaSincronizacion]);
 
   const sellos = useMemo(() => sellar(eventos), [eventos]);
   const visibles = eventos
@@ -143,7 +151,7 @@ export function LineaDeTiempo({ proceso: p }: { proceso: Proceso }) {
                 <A.icono className="size-2.5 text-white" strokeWidth={2.5} />
               </span>
               {e.ir ? (
-                <button onClick={() => seleccionar(e.ir!)} className="group min-w-0 flex-1 text-left">
+                <button onClick={() => (e.ir!.tipo === "tarea" ? irA("tareas", e.ir) : e.ir!.tipo === "audiencia" ? irA("agenda", e.ir) : seleccionar(e.ir!))} className="group min-w-0 flex-1 text-left">
                   <span className="contents [&>span:nth-child(2)]:group-hover:text-primary">{contenido}</span>
                 </button>
               ) : (

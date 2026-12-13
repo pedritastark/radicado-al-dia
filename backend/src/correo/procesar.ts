@@ -105,7 +105,8 @@ const AUDIENCIAS: [RegExp, string][] = [
 ];
 const tipoAudiencia = (asunto: string) => AUDIENCIAS.find(([re]) => re.test(asunto))?.[1] ?? 'Audiencia';
 function tituloNotificacion(tipo: TipoCorreo, c: CorreoCrudo) {
-  const sistema = tipo === 'notificacion_siugj' ? 'SIUGJ' : tipo === 'notificacion_samai' ? 'SAMAI' : 'Justicia XXI';
+  // SIUGJ está fuera del alcance del reto: su notificación se muestra como un correo del despacho, sin nombrar el sistema.
+  const sistema = tipo === 'notificacion_samai' ? 'SAMAI' : tipo === 'notificacion_tyba' ? 'Justicia XXI' : null;
   const que = c.asunto.match(/\b(auto|sentencia|providencia|fallo|estado|traslado)\b/i)?.[0].toLowerCase();
-  return `Notificación${que ? ` de ${que}` : ''} por correo (${sistema})`;
+  return `Notificación${que ? ` de ${que}` : ''} por correo${sistema ? ` (${sistema})` : ''}`;
 }

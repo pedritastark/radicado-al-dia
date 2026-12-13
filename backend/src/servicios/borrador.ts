@@ -19,9 +19,6 @@ export async function borradorPedirAcceso(usuarioId: string, idAcceso: string | 
   if (info && ['03', '23', '33'].includes(info.corporacion)) {
     return { canal: 'ventanilla_samai', instrucciones: 'En SAMAI se pide por la Ventanilla Virtual: Solicitudes y otros servicios en línea → Acceso virtual a expedientes.', url: 'https://ventanillavirtual.consejodeestado.gov.co/' };
   }
-  if (info && info.especialidad === '05' && info.anio >= 2024) {
-    return { canal: 'siugj', instrucciones: 'En SIUGJ se pide dentro del sistema: Trámites → Solicitud de acceso al proceso judicial, con el radicado.', url: 'https://siugj.ramajudicial.gov.co/principalPortal/index.php' };
-  }
 
   let para: string | null = null;
   const proceso = db.prepare('SELECT despacho FROM procesos WHERE usuario_id = ? AND radicado = ?').get(usuarioId, radicado) as any;

@@ -6,7 +6,7 @@ const FUENTES = [
   { nombre: "SAMAI", trae: "Contencioso administrativo", lado: "izq", y: 274 },
   { nombre: "CPNU", trae: "Actuaciones por radicado", lado: "der", y: 46 },
   { nombre: "Publicaciones Procesales", trae: "Estados, autos y traslados", lado: "der", y: 160 },
-  { nombre: "Gestor SIUGJ", trae: "Especialidad laboral", lado: "der", y: 274 },
+  { nombre: "API Consejo de Estado", trae: "Procesos, solicitudes y audiencias", lado: "der", y: 274 },
 ] as const;
 
 // Lienzo de 520 x 320; el centro está en (260, 160).

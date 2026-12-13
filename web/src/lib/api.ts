@@ -1,5 +1,5 @@
 // Cliente de la API del backend. Rutas y formato: docs/README-backend.md, sección 4.
-import type { Audiencia, Cobertura, Corrida, Novedad, Proceso, Solicitud, Usuario } from "./data";
+import type { Audiencia, Cobertura, Corrida, EstadoTarea, Novedad, Proceso, Solicitud, Tarea, TipoTarea, Usuario } from "./data";
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 const CLAVE = "radicado-sesion";
@@ -46,6 +46,7 @@ export interface DatosBandeja {
   novedades: Novedad[];
   solicitudes: Solicitud[];
   audiencias: Audiencia[];
+  tareas: Tarea[];
   cobertura: Cobertura;
   corridas: Corrida[];
 }
@@ -53,7 +54,7 @@ export interface DatosBandeja {
 /** Para pedir un nuevo acceso. La app no lo envía: lo hace el abogado. */
 export type BorradorAcceso =
   | { canal: "correo"; para: string | null; asunto: string; cuerpo: string }
-  | { canal: "ventanilla_samai" | "siugj"; instrucciones: string; url: string };
+  | { canal: "ventanilla_samai"; instrucciones: string; url: string };
 
 export async function ingresar(correo: string) {
   const { sesion } = await pedir<{ sesion: string }>("POST", "/auth/correo", { correo });
@@ -69,13 +70,29 @@ export function salir() {
 export const getBandeja = () => pedir<DatosBandeja>("GET", "/bandeja");
 export const marcarNovedad = (id: string, cambio: { leida?: boolean; archivada?: boolean }) => pedir("PATCH", `/novedades/${id}`, cambio);
 export const leerTodas = () => pedir("POST", "/novedades/leer-todas");
-export const agregarProceso = (radicado: string) => pedir<Proceso>("POST", "/procesos", { radicado });
+export const destacarProceso = (id: string, destacado: boolean) => pedir("PATCH", `/procesos/${id}`, { destacado });
+/** Con enlace, guarda también el acceso al expediente (solo enlace y vencimiento). */
+export const agregarProceso = (radicado: string, acceso?: { enlace: string; vence: string | null }) => pedir<Proceso>("POST", "/procesos", { radicado, ...acceso });
+/** Un memorial radicado por fuera (ventanilla, presencial) que ninguna fuente reportó. */
+export const agregarSolicitud = (s: { radicado: string; asunto: string; etapa: string; fecha: string }) => pedir("POST", "/solicitudes", s);
+export type NuevaTarea = { radicado: string; titulo: string; tipo: TipoTarea; nota?: string; vence: string | null };
+export type CambioTarea = { estado?: EstadoTarea; titulo?: string; nota?: string | null; vence?: string | null };
+export const crearTarea = (t: NuevaTarea) => pedir<{ ok: true; id: string }>("POST", "/tareas", t);
+export const cambiarTarea = (id: string, c: CambioTarea) => pedir("PATCH", `/tareas/${id}`, c);
+export type NuevaAudiencia = { radicado: string; tipo: string; fecha: string; hora: string; modalidad: "virtual" | "presencial"; lugar: string };
+export const agregarAudiencia = (a: NuevaAudiencia) => pedir<{ ok: true; id: string }>("POST", "/audiencias", a);
 export const borradorAcceso = (procesoId: string) => pedir<BorradorAcceso>("POST", `/procesos/${procesoId}/solicitud-acceso`);
 export const confirmarSolicitudAcceso = (procesoId: string) =>
   pedir<{ enviada: string }>("POST", `/procesos/${procesoId}/solicitud-acceso`, { enviada: true });
 export const ejecutarCorrida = () => pedir<Corrida>("POST", "/corridas", { modo: "Manual" });
 
 /** Trazabilidad: qué abrió el usuario. Si falla, no interrumpe lo que está haciendo. */
-export const anotarEnBitacora = (recurso: "novedad" | "proceso" | "solicitud" | "audiencia" | "expediente", id: string) => {
+export const anotarEnBitacora = (recurso: "novedad" | "proceso" | "solicitud" | "audiencia" | "tarea" | "expediente", id: string) => {
   pedir("POST", "/bitacora", { recurso, id }).catch(() => {});
 };
+
+// Avisos del navegador (Web Push): el servidor envía lo urgente aunque la app esté cerrada.
+export const clavePush = () => pedir<{ clave: string }>("GET", "/push/clave");
+export const suscribirPush = (suscripcion: PushSubscriptionJSON) => pedir<{ ok: boolean; entregas: number }>("POST", "/push/suscripcion", { suscripcion });
+export const quitarPush = (endpoint: string) => pedir<{ ok: boolean }>("POST", "/push/quitar", { endpoint });
+export const probarPush = () => pedir<{ entregas: number }>("POST", "/push/prueba");

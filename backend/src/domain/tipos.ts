@@ -1,6 +1,6 @@
 // Tipos internos del backend. Las formas que recibe el front están en bandeja.ts.
 
-export type Fuente = 'cpnu' | 'samai' | 'siugj' | 'correo' | 'mock_ce' | 'publicaciones';
+export type Fuente = 'cpnu' | 'samai' | 'siugj' | 'correo' | 'mock_ce' | 'publicaciones' | 'manual';
 export type Jurisdiccion = 'ordinaria' | 'contencioso' | 'laboral_siugj';
 export type OrigenProceso = 'correo' | 'mock_ce' | 'samai_nombre' | 'manual';
 
@@ -80,6 +80,8 @@ export interface Audiencia {
   fechaHora: string;
   tipo: string | null;
   enlace: string | null;
+  /** Sala o dirección escrita por el abogado (audiencias presenciales registradas a mano). */
+  lugar?: string | null;
   fuente: Fuente;
 }
 

@@ -7,7 +7,7 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Radicado Al Día",
+  title: "LitiGO",
   description:
     "Un solo lugar para saber qué cambió en tus procesos, a qué expedientes tienes acceso y qué requiere tu atención.",
 };

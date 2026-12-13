@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS procesos (
   ciudad TEXT,                    -- del juzgado, según el directorio oficial
   correo_despacho TEXT,           -- null = sin consultar; '' = el directorio no lo tiene
   acceso_pedido TEXT,             -- cuándo marcó el abogado que pidió un acceso nuevo
+  destacado INTEGER NOT NULL DEFAULT 0, -- el abogado lo marcó con estrella
   actualizado TEXT,
   PRIMARY KEY (usuario_id, radicado)
 );
@@ -85,6 +86,40 @@ CREATE TABLE IF NOT EXISTS solicitudes (
   actualizado TEXT NOT NULL
 );
 
+-- Tareas que el abogado se pone sobre un proceso. No se borran: al cumplirlas o descartarlas
+-- quedan en el historial del proceso. "historial" es un JSON [{ estado, fecha }].
+CREATE TABLE IF NOT EXISTS tareas (
+  id TEXT PRIMARY KEY,
+  usuario_id TEXT NOT NULL,
+  radicado TEXT NOT NULL,
+  titulo TEXT NOT NULL,
+  -- En qué estado deja el proceso: notificado, impulso, despacho, secretaria o cerrado. Lo elige el abogado.
+  tipo TEXT,
+  nota TEXT,
+  vence TEXT,
+  estado TEXT NOT NULL DEFAULT 'pendiente',
+  creada TEXT NOT NULL,
+  actualizada TEXT NOT NULL,
+  historial TEXT NOT NULL DEFAULT '[]'
+);
+
+-- Navegadores donde el abogado activó los avisos. Solo el canal cifrado del navegador, nada del expediente.
+CREATE TABLE IF NOT EXISTS push_suscripciones (
+  endpoint TEXT PRIMARY KEY,
+  usuario_id TEXT NOT NULL,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  creada TEXT NOT NULL
+);
+
+-- Qué avisos ya se enviaron, para no repetirlos en cada corrida.
+CREATE TABLE IF NOT EXISTS avisos_push (
+  usuario_id TEXT NOT NULL,
+  clave TEXT NOT NULL,
+  enviado TEXT NOT NULL,
+  PRIMARY KEY (usuario_id, clave)
+);
+
 CREATE TABLE IF NOT EXISTS audiencias (
   id TEXT PRIMARY KEY,
   usuario_id TEXT NOT NULL,
@@ -92,6 +127,7 @@ CREATE TABLE IF NOT EXISTS audiencias (
   fecha_hora TEXT NOT NULL,
   tipo TEXT,
   enlace TEXT,
+  lugar TEXT,
   fuente TEXT NOT NULL,
   id_externo TEXT NOT NULL,
   UNIQUE (usuario_id, fuente, id_externo)
@@ -147,4 +183,7 @@ export const COLUMNAS_NUEVAS: [tabla: string, columna: string, tipo: string][] =
   ['procesos', 'ciudad', 'TEXT'],
   ['procesos', 'correo_despacho', 'TEXT'],
   ['procesos', 'acceso_pedido', 'TEXT'],
+  ['procesos', 'destacado', 'INTEGER NOT NULL DEFAULT 0'],
+  ['audiencias', 'lugar', 'TEXT'],
+  ['tareas', 'tipo', 'TEXT'],
 ];

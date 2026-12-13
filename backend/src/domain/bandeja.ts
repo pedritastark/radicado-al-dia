@@ -2,7 +2,7 @@ import type { CategoriaEvento, EstadoAcceso, EtapaSolicitud, Fuente } from './ti
 import { jurisdiccion, parsear } from './radicado.js';
 
 // Formas que usa el front (contrato: ../web/src/lib/data.ts; diferencias en README.md). Aquí solo hay traducciones, sin base de datos.
-export type FuenteB = 'CPNU' | 'SAMAI' | 'Publicaciones Procesales' | 'Correo inscrito' | 'Consejo de Estado (simulado)';
+export type FuenteB = 'CPNU' | 'SAMAI' | 'Publicaciones Procesales' | 'Correo inscrito' | 'Consejo de Estado (simulado)' | 'Registrada por ti';
 export type JurisdiccionB = 'Contencioso administrativo' | 'Civil' | 'Laboral' | 'Familia' | 'Penal' | 'Otra';
 export type EstadoAccesoB = 'vigente' | 'por_vencer' | 'vencido' | 'sin_acceso' | 'sin_vencimiento';
 export type TipoNovedadB = 'Auto' | 'Estado' | 'Actuación' | 'Providencia' | 'Oficio' | 'Memorial' | 'Expediente compartido' | 'Citación';
@@ -11,7 +11,7 @@ export type EstadoMedioB = 'ok' | 'fallo' | 'pend' | 'tuyo' | 'falta' | 'na';
 
 export const FUENTES: Record<Fuente, FuenteB> = {
   cpnu: 'CPNU', samai: 'SAMAI', publicaciones: 'Publicaciones Procesales', correo: 'Correo inscrito', siugj: 'Correo inscrito',
-  mock_ce: 'Consejo de Estado (simulado)',
+  mock_ce: 'Consejo de Estado (simulado)', manual: 'Registrada por ti',
 };
 export const ETAPAS: EtapaSolicitud[] = ['radicada', 'recibida', 'incorporada', 'en_revision', 'tramitada'];
 export const accesoB = (e: EstadoAcceso): EstadoAccesoB => (e === 'desconocido' ? 'sin_vencimiento' : e);
@@ -19,10 +19,11 @@ export const accesoB = (e: EstadoAcceso): EstadoAccesoB => (e === 'desconocido' 
 const plano = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
 // Dónde se pide un acceso nuevo. El mismo criterio que usa borrador.ts.
-export function canalAccesoB(radicado: string): 'correo' | 'samai' | 'siugj' {
+// SIUGJ queda fuera del alcance: ya está automatizado y el reto no lo incluye. Lo laboral se pide por correo al despacho.
+export function canalAccesoB(radicado: string): 'correo' | 'samai' {
   const info = parsear(radicado);
   const j = info && jurisdiccion(info);
-  return j === 'contencioso' ? 'samai' : j === 'laboral_siugj' ? 'siugj' : 'correo';
+  return j === 'contencioso' ? 'samai' : 'correo';
 }
 
 // Del nombre del juzgado, que es lo que el abogado reconoce; si aún no se sabe, del código de especialidad del radicado.

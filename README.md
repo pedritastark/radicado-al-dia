@@ -1,4 +1,4 @@
-# Radicado Al Día
+# LitiGO
 
 Prototipo para el reto **"Mis procesos al día"** (GovTech Hackathon 2026, track Justicia).
 

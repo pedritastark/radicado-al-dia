@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { FuentesConectadas } from "@/components/login/fuentes-conectadas";
 import { getBandeja, ingresar as iniciarSesion } from "@/lib/api";
-import { marca } from "@/lib/fuentes";
+import { Logo } from "@/components/logo";
 
 // No esperamos la revisión de las fuentes (puede tardar minutos): se muestra lo guardado
 // y la bandeja se actualiza sola mientras termina.
@@ -64,8 +64,8 @@ export default function LoginPage() {
       {/* Mitad derecha: formulario */}
       <section className="flex min-h-screen flex-col">
       <header className="px-6 pt-16 text-center lg:pt-20">
-        <h1 className={`${marca.className} text-4xl font-semibold tracking-tight text-primary sm:text-5xl`}>
-          Radicado Al Día
+        <h1 className="text-primary" aria-label="LitiGO">
+          <Logo tamano="lg" />
         </h1>
         <div className="mx-auto mt-4 h-px w-12 bg-primary/30" />
       </header>

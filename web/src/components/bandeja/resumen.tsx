@@ -1,111 +1,48 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowUpRight, CalendarClock, Landmark, Video } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import {
   ETAPAS,
   ahora,
   diaMes,
-  diasHasta,
-  tieneEtapas,
+  diasHasta, solicitudConEtapas,
   fechaLarga,
   hora,
-  primeraFecha,
   textoModalidad,
   ultimaFecha,
-  type Audiencia,
   type Solicitud,
+  type Proceso,
 } from "@/lib/data";
 import { Calendario, claveDia } from "./calendario";
 import { TortaEstados } from "./torta-estados";
-import { Pill, TONO_ETAPA, TONO_TIPO, type Tono } from "./pill";
-import { useBandeja, type Carpeta } from "./estado";
+import { Pill, type Tono, tonoUrgencia } from "./pill";
+import { COLOR_ETAPA } from "@/lib/etapas";
+import { tituloNovedad } from "./detalle";
+import { useBandeja } from "./estado";
+import { LoDeHoy } from "./hoy";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const radCorto = (r: string) => `${r.slice(12, 16)}-${r.slice(16, 21)}`;
 
 // Solo se afirma que es presencial si la fuente lo dice.
-const ICONO_MODALIDAD: Record<Audiencia["modalidad"], React.ElementType> = { Virtual: Video, Presencial: Landmark, "Sin confirmar": CalendarClock };
-
-type Pestana = "accesos" | "novedades" | "memoriales";
 
 export function Resumen() {
   const { irA, procesos, procesoPorId, novedades: todas, solicitudes, audiencias: agenda } = useBandeja();
-  const conEtapas = (s: Solicitud) => tieneEtapas(procesoPorId(s.procesoId));
+  const conEtapas = (s: Solicitud) => solicitudConEtapas(s, procesoPorId(s.procesoId));
   const [dia, setDia] = useState<string | null>(null);
-  const [pestana, setPestana] = useState<Pestana>("accesos");
 
-  const accesos = procesos
-    .filter((p) => p.acceso.estado === "vencido" || p.acceso.estado === "por_vencer")
-    .sort((a, b) => a.acceso.vence!.localeCompare(b.acceso.vence!));
-  const novedades = todas.filter((n) => !n.leida).sort((a, b) => +new Date(b.fecha) - +new Date(a.fecha));
+  // De la más antigua a la más fresca: lo que lleva más tiempo sin revisar va primero.
+  const novedades = todas.filter((n) => !n.leida).sort((a, b) => +new Date(a.fecha) - +new Date(b.fecha));
   const memoriales = solicitudes
     .filter((s) => s.etapa < ETAPAS.length - 1)
-    .sort((a, b) => +new Date(ultimaFecha(b)) - +new Date(ultimaFecha(a)));
+    // Como en novedades: lo que lleva más tiempo quieto va primero.
+    .sort((a, b) => +new Date(ultimaFecha(a)) - +new Date(ultimaFecha(b)));
   const semana = useMemo(
     () => agenda.filter((a) => diasHasta(a.fecha) >= 0 && diasHasta(a.fecha) <= 7).sort((a, b) => +new Date(a.fecha) - +new Date(b.fecha)),
     [agenda]
   );
   const audiencias = dia ? agenda.filter((a) => claveDia(a.fecha) === dia) : semana;
-  const accesosPendientes = accesos.filter((p) => !p.solicitudAcceso);
-
-  const pestanas: { id: Pestana; nombre: string; n: number; ver: string; carpeta: Carpeta }[] = [
-    { id: "accesos", nombre: "Accesos que requieren acción", n: accesosPendientes.length, ver: "Ver expedientes", carpeta: "expedientes" },
-    { id: "novedades", nombre: "Novedades sin revisar", n: novedades.length, ver: "Ver novedades", carpeta: "novedades" },
-    { id: "memoriales", nombre: "Memoriales en trámite", n: memoriales.length, ver: "Ver solicitudes", carpeta: "solicitudes" },
-  ];
-  const actual = pestanas.find((p) => p.id === pestana)!;
-
-  const filas =
-    pestana === "accesos"
-      ? accesos.map((p) => {
-          const d = diasHasta(p.acceso.vence!);
-          const f = diaMes(p.acceso.vence!);
-          const etiqueta: [string, Tono] = p.solicitudAcceso
-            ? ["Acceso solicitado", "gris"]
-            : p.acceso.estado === "vencido"
-              ? [`Venció el ${f}`, "rosa"]
-              : d <= 1
-                ? [`${d === 1 ? "Vence mañana" : "Vence hoy"} (${f})`, "naranja"]
-                : [`Vence en ${d} días (${f})`, "ambar"];
-          return (
-            <Fila
-              key={p.id}
-              titulo={p.despacho}
-              codigo={radCorto(p.radicado)}
-              etiqueta={etiqueta}
-              onClick={() => irA("expedientes", { tipo: "proceso", id: p.id })}
-            />
-          );
-        })
-      : pestana === "novedades"
-        ? novedades.map((n) => {
-            const p = procesoPorId(n.procesoId);
-            return (
-              <Fila
-                key={n.id}
-                titulo={p.reserva ? "Proceso con reserva" : p.despacho}
-                codigo={radCorto(p.radicado)}
-                etiqueta={[`${n.tipo} · ${diaMes(n.fecha)}`, TONO_TIPO[n.tipo] ?? "gris"]}
-                nueva
-                onClick={() => irA("novedades", { tipo: "novedad", id: n.id })}
-              />
-            );
-          })
-        : memoriales.map((s) => {
-            const p = procesoPorId(s.procesoId);
-            const reciente = +new Date(ultimaFecha(s)) > +ahora() - 48 * 3600000;
-            return (
-              <Fila
-                key={s.id}
-                titulo={s.asunto}
-                codigo={radCorto(p.radicado)}
-                etiqueta={conEtapas(s) ? [`${ETAPAS[s.etapa]} · ${diaMes(ultimaFecha(s))}`, TONO_ETAPA[s.etapa]] : [`Sin seguimiento · ${diaMes(primeraFecha(s))}`, "gris"]}
-                nueva={reciente}
-                onClick={() => irA("solicitudes", { tipo: "solicitud", id: s.id })}
-              />
-            );
-          });
 
   return (
     <div className="flex flex-col gap-4 p-4 md:p-6 lg:h-full lg:min-h-0">
@@ -126,11 +63,10 @@ export function Resumen() {
             {audiencias.map((a) => {
               const p = procesoPorId(a.procesoId);
               const d = diasHasta(a.fecha);
-              const etiqueta: [string, Tono] = d <= 3 ? [d === 0 ? "Hoy" : d === 1 ? "Mañana" : `En ${d} días`, "naranja"] : [`En ${d} días`, "violeta"];
+              const etiqueta: [string, Tono] = [d <= 0 ? "Hoy" : d === 1 ? "Mañana" : `En ${d} días`, tonoUrgencia(d)];
               return (
                 <Fila
                   key={a.id}
-                  icono={ICONO_MODALIDAD[a.modalidad]}
                   titulo={a.tipo}
                   sub={`${p.despacho} · ${textoModalidad(a)}`}
                   etiqueta={etiqueta}
@@ -149,41 +85,126 @@ export function Resumen() {
         </div>
       </div>
 
-      {/* Panel único con pestañas */}
-      <section className="flex min-h-[420px] flex-col overflow-hidden rounded-lg border bg-card lg:min-h-[220px] lg:flex-1">
-        <div className="flex items-end justify-between gap-3 border-b px-2">
-          <div role="tablist" className="flex overflow-x-auto">
-            {pestanas.map((p) => (
-              <button
-                key={p.id}
-                role="tab"
-                aria-selected={pestana === p.id}
-                onClick={() => setPestana(p.id)}
-                className={`flex items-center gap-2 border-b-2 px-3 py-3 text-sm whitespace-nowrap transition-colors ${
-                  pestana === p.id ? "border-primary font-semibold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {p.nombre}
-                <span
-                  className={`rounded-full px-1.5 text-[11px] font-medium tabular-nums leading-5 ${
-                    pestana === p.id ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
-                  }`}
-                >
-                  {p.n}
-                </span>
-              </button>
-            ))}
-          </div>
-          <button onClick={() => irA(actual.carpeta)} className="mb-3 hidden shrink-0 items-center gap-1 px-2 text-sm text-foreground/80 hover:text-primary sm:inline-flex">
-            {actual.ver} <ArrowUpRight className="size-3.5" />
-          </button>
-        </div>
-        <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto [&>button:nth-child(even)]:bg-slate-100/80 [&>button:hover]:bg-slate-200/60">
-          {filas.length ? filas : <p className="px-4 py-8 text-center text-sm text-muted-foreground">Nada pendiente aquí.</p>}
-        </div>
-      </section>
+      {/* Tres tarjetas: novedades, lo de hoy (incluye los accesos en riesgo) y memoriales */}
+      <div className="grid gap-4 lg:min-h-[260px] lg:flex-1 lg:grid-cols-3">
+        <Tarjeta titulo="Novedades de mis procesos" n={novedades.length} ver="Ver todas" onVer={() => irA("novedades")} vacio="Estás al día: no hay novedades sin revisar.">
+          {novedades.map((n) => {
+            const p = procesoPorId(n.procesoId);
+            return (
+              <Hito key={n.id} cuando={haceDias(n.fecha)} onClick={() => irA("novedades", { tipo: "novedad", id: n.id })}>
+                {p.reserva ? (
+                  <>Nueva actuación en un <b>proceso con reserva</b>.</>
+                ) : (
+                  <>
+                    <b>{tituloNovedad(n, p)}</b> en el proceso <b>{nombreProceso(p)}</b>{" "}
+                    <span className="text-muted-foreground">· {p.despacho}</span>
+                  </>
+                )}
+              </Hito>
+            );
+          })}
+        </Tarjeta>
+
+        <LoDeHoy />
+
+        <Tarjeta titulo="Memoriales en trámite" n={memoriales.length} ver="Ver memoriales" onVer={() => irA("solicitudes")} vacio="No hay memoriales en trámite." lista="divide-y">
+          {memoriales.map((s) => {
+            const p = procesoPorId(s.procesoId);
+            const con = conEtapas(s);
+            return (
+              <li key={s.id}>
+                <button onClick={() => irA("solicitudes", { tipo: "solicitud", id: s.id })} className="group block w-full py-3 text-left">
+                  <span className="flex items-baseline justify-between gap-3">
+                    <span className="truncate text-sm font-semibold group-hover:text-primary">{s.asunto}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{haceDias(ultimaFecha(s))}</span>
+                  </span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {nombreProceso(p)} · {p.despacho}
+                  </span>
+                  {con ? (
+                    <span className="mt-2.5 grid grid-cols-5" aria-label={`Etapa: ${ETAPAS[s.etapa]}`}>
+                      {ETAPAS.map((e, i) => {
+                        const hecha = i <= s.etapa;
+                        return (
+                          <span key={e} className="relative flex flex-col items-center">
+                            {i > 0 && <span className={`absolute top-[5px] right-1/2 left-[-50%] h-0.5 ${i <= s.etapa ? COLOR_ETAPA[i].punto : "bg-border"}`} aria-hidden />}
+                            <span className={`relative z-10 size-3 rounded-full ring-2 ring-card ${hecha ? COLOR_ETAPA[i].punto : "border-2 border-border bg-card"}`} />
+                            <span className={`mt-1 text-[11px] leading-none ${i === s.etapa ? "font-semibold text-foreground" : hecha ? "text-muted-foreground" : "text-muted-foreground/60"}`}>{e}</span>
+                          </span>
+                        );
+                      })}
+                    </span>
+                  ) : (
+                    <span className="mt-2 block text-xs text-muted-foreground">Radicado · la fuente no informa etapas</span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </Tarjeta>
+      </div>
 
     </div>
+  );
+}
+
+/** Las fuentes dan solo la fecha: "Hoy", "Ayer" o "Hace N días". */
+function haceDias(iso: string) {
+  const d = -diasHasta(iso);
+  return d <= 0 ? "Hoy" : d === 1 ? "Ayer" : `Hace ${d} días`;
+}
+
+/** Cómo se nombra el proceso en una frase: la clase y el radicado corto. */
+const nombreProceso = (p: Proceso) => `${p.reserva ? "Reservado" : p.clase || p.jurisdiccion} ${radCorto(p.radicado)}`;
+
+function Tarjeta({
+  titulo,
+  n,
+  ver,
+  onVer,
+  vacio,
+  lista = "",
+  children,
+}: {
+  titulo: string;
+  lista?: string;
+  n: number;
+  ver: string;
+  onVer: () => void;
+  vacio: string;
+  children: React.ReactNode[];
+}) {
+  return (
+    <section className="flex min-h-[320px] flex-col overflow-hidden rounded-xl border bg-card shadow-sm lg:min-h-0">
+      <div className="flex items-center justify-between gap-3 px-5 pt-4 pb-3">
+        <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
+          {titulo}
+          <span className="rounded-full bg-muted px-1.5 text-[11px] font-medium leading-5 tabular-nums text-muted-foreground">{n}</span>
+        </h2>
+        <button onClick={onVer} className="inline-flex shrink-0 items-center gap-1 text-xs text-foreground/70 hover:text-primary">
+          {ver} <ArrowUpRight className="size-3.5" />
+        </button>
+      </div>
+      <ol className={`min-h-0 flex-1 overflow-y-auto px-5 pb-4 ${lista}`}>
+        {children.length ? children : <p className="py-8 text-center text-sm text-muted-foreground">{vacio}</p>}
+      </ol>
+    </section>
+  );
+}
+
+/** Un punto de la línea de tiempo: cuándo, en gris, y la frase de lo que pasó. */
+function Hito({ cuando, punto = "bg-primary", onClick, children }: { cuando: string; punto?: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <li className="group relative pl-6 [&:last-child>span.linea]:hidden">
+      <span className="linea absolute top-3 bottom-0 left-[5px] w-0.5 bg-primary/20" aria-hidden />
+      <span className={`absolute top-1.5 left-0 size-3 rounded-full ring-4 ring-card ${punto}`} aria-hidden />
+      <button onClick={onClick} className="block w-full rounded-md pb-4 text-left">
+        <span className="block text-xs text-muted-foreground">{cuando}</span>
+        <span className="mt-0.5 line-clamp-3 text-sm leading-snug text-foreground/90 group-hover:text-foreground [&_b]:font-semibold [&_b]:text-foreground group-hover:[&_b]:text-primary">
+          {children}
+        </span>
+      </button>
+    </li>
   );
 }
 
@@ -250,7 +271,7 @@ function Fila({
   compacta?: boolean;
   onClick: () => void;
 }) {
-  if (!Icono) {
+  if (!Icono && !compacta) {
     // Fila simple: radicado corto, nombre y la pill. Sin ícono ni línea secundaria.
     return (
       <button onClick={onClick} className="group flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50">
@@ -263,10 +284,12 @@ function Fila({
   }
   return (
     <button onClick={onClick} className="group flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/50">
-      <span className="relative flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-foreground/70">
-        <Icono className="size-[18px]" />
-        {nueva && <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-primary ring-2 ring-card" />}
-      </span>
+      {Icono && (
+        <span className="relative flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-foreground/70">
+          <Icono className="size-[18px]" />
+          {nueva && <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-primary ring-2 ring-card" />}
+        </span>
+      )}
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2">
           <span className="truncate text-sm font-medium group-hover:text-primary">{titulo}</span>

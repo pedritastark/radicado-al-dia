@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, Check, CalendarDays, FileText, FolderLock, Inbox, LayoutList, Loader2, LogOut, Menu, RefreshCw, Search, Send, ShieldCheck, TriangleAlert } from "lucide-react";
+import { Bell, Check, CalendarDays, FileText, Inbox, LayoutList, ListChecks, Loader2, LogOut, Menu, RefreshCw, Search, Send, ShieldCheck, TriangleAlert } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,13 +18,17 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import * as api from "@/lib/api";
 import type { DatosBandeja } from "@/lib/api";
-import { ETAPAS, diaMes, diasHasta, fechaCorta, hora, textoAcceso } from "@/lib/data";
-import { marca } from "@/lib/fuentes";
+import { ETAPAS, diaMes, diasHasta, fechaCorta, hora, resultadoCobertura, textoAcceso, type TipoTarea } from "@/lib/data";
+import { Logo } from "@/components/logo";
+import { BotonAgregar } from "./agregar";
 import { Cobertura } from "./cobertura";
 import { Detalle } from "./detalle";
 import { Ctx, type BandejaCtx, type Carpeta, type Seleccion } from "./estado";
-import { ListaAgenda, ListaExpedientes, ListaProcesos, ListaSolicitudes } from "./listas";
+import { ListaProcesos, ListaSolicitudes } from "./listas";
+import { AgendaVista } from "./agenda";
+import { AvisosDispositivo } from "./avisos";
 import { NovedadesVista } from "./novedades";
+import { ModalTarea, TareasVista } from "./tareas";
 import { Resumen } from "./resumen";
 
 const diaYHora = (iso: string) => {
@@ -110,7 +114,7 @@ export function Bandeja() {
 
 function Contenido({ datos, error, cambiar, recargar }: { datos: DatosBandeja; error: string; cambiar: Cambiar; recargar: () => Promise<void> }) {
   const router = useRouter();
-  const { usuario, procesos, novedades, solicitudes, audiencias, cobertura, actualizando, ultimaSincronizacion, avisosRevision } = datos;
+  const { usuario, procesos, novedades, solicitudes, audiencias, tareas, cobertura, actualizando, ultimaSincronizacion, avisosRevision } = datos;
   const [carpeta, setCarpeta] = useState<Carpeta>("resumen");
   const [seleccion, setSeleccion] = useState<Seleccion>(null);
   const [busqueda, setBusqueda] = useState("");
@@ -130,6 +134,8 @@ function Contenido({ datos, error, cambiar, recargar }: { datos: DatosBandeja; e
   }, [recienTerminada]);
 
   const porId = useMemo(() => new Map(procesos.map((p) => [p.id, p])), [procesos]);
+  const [soloDestacados, setSoloDestacados] = useState(false);
+  const [modalTarea, setModalTarea] = useState<{ procesoId?: string; tipo?: TipoTarea; desde?: string } | null>(null);
   const nuevas = novedades.filter((n) => !n.leida);
 
   const cambiarNovedad = (id: string, cambio: { leida?: boolean; archivada?: boolean }) =>
@@ -142,7 +148,7 @@ function Contenido({ datos, error, cambiar, recargar }: { datos: DatosBandeja; e
     setSeleccion(s);
     if (!s) return;
     api.anotarEnBitacora(s.tipo, s.id);
-    if (s.tipo === "novedad" && !novedades.find((n) => n.id === s.id)?.leida) cambiarNovedad(s.id, { leida: true });
+    // Abrir una novedad no la marca como revisada: solo el ✓ de la novedad o "Marcar todo revisado".
   };
 
   const ctx: BandejaCtx = {
@@ -169,9 +175,44 @@ function Contenido({ datos, error, cambiar, recargar }: { datos: DatosBandeja; e
         (d) => ({ ...d, procesos: d.procesos.map((p) => (p.id === id ? { ...p, solicitudAcceso: new Date().toISOString() } : p)) }),
         () => api.confirmarSolicitudAcceso(id)
       ),
-    agregarProceso: async (radicado) => {
-      await api.agregarProceso(radicado);
+    agregarProceso: async (radicado, acceso) => {
+      await api.agregarProceso(radicado, acceso);
       await recargar();
+    },
+    destacar: (id, si) =>
+      cambiar(
+        (d) => ({ ...d, procesos: d.procesos.map((p) => (p.id === id ? { ...p, destacado: si } : p)) }),
+        () => api.destacarProceso(id, si)
+      ),
+    soloDestacados,
+    setSoloDestacados,
+    agregarSolicitud: async (s) => {
+      await api.agregarSolicitud(s);
+      await recargar();
+    },
+    nuevaTarea: (procesoId, sugerido) => setModalTarea({ procesoId, ...sugerido }),
+    crearTarea: async (t) => {
+      const { id } = await api.crearTarea(t);
+      await recargar();
+      return id;
+    },
+    cambiarTarea: (id, c) =>
+      cambiar(
+        (d) => ({
+          ...d,
+          tareas: d.tareas.map((t) => {
+            if (t.id !== id) return t;
+            const fecha = new Date().toISOString();
+            const paso = c.estado && c.estado !== t.estado ? { estado: c.estado, fecha } : { estado: "editada" as const, fecha };
+            return { ...t, ...c, actualizada: fecha, historial: [...t.historial, paso] };
+          }),
+        }),
+        () => api.cambiarTarea(id, c)
+      ),
+    agregarAudiencia: async (a) => {
+      const { id } = await api.agregarAudiencia(a);
+      await recargar();
+      return id;
     },
     ejecutar: async () => {
       await cambiar((d) => ({ ...d, actualizando: true }), api.ejecutarCorrida);
@@ -183,13 +224,15 @@ function Contenido({ datos, error, cambiar, recargar }: { datos: DatosBandeja; e
     () => ({
       resumen: 0,
       novedades: novedades.filter((n) => !n.leida).length,
-      expedientes: procesos.filter((p) => (p.acceso.estado === "vencido" || p.acceso.estado === "por_vencer") && !p.solicitudAcceso).length,
       solicitudes: solicitudes.filter((s) => s.etapa < ETAPAS.length - 1).length,
+      // Tareas abiertas que vencieron o son para hoy.
+      tareas: tareas.filter((t) => (t.estado === "pendiente" || t.estado === "en_curso") && t.vence && diasHasta(`${t.vence}T12:00:00-05:00`) <= 0).length,
       agenda: audiencias.filter((a) => diasHasta(a.fecha) >= 0 && diasHasta(a.fecha) <= 7).length,
-      procesos: procesos.length,
-      cobertura: Object.values(cobertura).filter((c) => Object.values(c).some((r) => r.estado === "fallo" || r.estado === "tuyo")).length,
+      // Accesos vencidos o por vencer: lo que pide acción en esta página.
+      procesos: procesos.filter((p) => (p.acceso.estado === "vencido" || p.acceso.estado === "por_vencer") && !p.solicitudAcceso).length,
+      cobertura: Object.values(cobertura).filter((c) => resultadoCobertura(c) === "Hoy no se revisó").length,
     }),
-    [novedades, procesos, solicitudes, audiencias, cobertura]
+    [novedades, procesos, solicitudes, tareas, audiencias, cobertura]
   );
 
   const iniciales = (usuario.nombre ? usuario.nombre.split(" ").slice(0, 2).map((x) => x[0]).join("") : usuario.correo.slice(0, 2));
@@ -205,7 +248,7 @@ function Contenido({ datos, error, cambiar, recargar }: { datos: DatosBandeja; e
         titulo: `${p.acceso.estado === "vencido" ? "Acceso vencido" : "Acceso por vencer"} · ${p.despacho}`,
         detalle: textoAcceso(p),
         cuando: diaMes(p.acceso.vence!),
-        ir: () => ctx.irA("expedientes", { tipo: "proceso", id: p.id }),
+        ir: () => ctx.irA("procesos", { tipo: "proceso", id: p.id }),
       })),
     ...nuevas.map((n) => ({
       clave: `n-${n.id}`,
@@ -224,12 +267,12 @@ function Contenido({ datos, error, cambiar, recargar }: { datos: DatosBandeja; e
 
   const lista = {
     novedades: <NovedadesVista />,
-    expedientes: <ListaExpedientes />,
     solicitudes: <ListaSolicitudes />,
-    agenda: <ListaAgenda />,
+    agenda: null,
     procesos: <ListaProcesos />,
     resumen: null,
     cobertura: null,
+    tareas: null,
   }[carpeta];
 
   return (
@@ -246,8 +289,8 @@ function Contenido({ datos, error, cambiar, recargar }: { datos: DatosBandeja; e
           >
             <Menu />
           </Button>
-          <button onClick={() => ctx.irA("resumen")} className={`${marca.className} text-left text-xl tracking-tight md:w-[208px]`}>
-            Radicado Al Día
+          <button onClick={() => ctx.irA("resumen")} aria-label="LitiGO, ir al resumen" className="text-left md:w-[208px]">
+            <Logo />
           </button>
 
           <div className="relative hidden max-w-xl flex-1 sm:block">
@@ -300,6 +343,7 @@ function Contenido({ datos, error, cambiar, recargar }: { datos: DatosBandeja; e
                     <span className="text-xs font-normal">{avisos.length} sin revisar</span>
                   </DropdownMenuLabel>
                 </DropdownMenuGroup>
+                <AvisosDispositivo />
                 <div className="max-h-96 overflow-y-auto py-1">
                   {avisos.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted-foreground">Estás al día.</p>}
                   {avisos.map((a) => (
@@ -401,9 +445,9 @@ function Contenido({ datos, error, cambiar, recargar }: { datos: DatosBandeja; e
             </SheetContent>
           </Sheet>
 
-          {carpeta === "resumen" || carpeta === "cobertura" ? (
+          {carpeta === "resumen" || carpeta === "cobertura" || carpeta === "novedades" || carpeta === "tareas" || carpeta === "agenda" ? (
             <main className="relative min-w-0 flex-1 overflow-y-auto">
-              {carpeta === "resumen" ? <Resumen /> : <Cobertura />}
+              {carpeta === "resumen" ? <Resumen /> : carpeta === "cobertura" ? <Cobertura /> : carpeta === "tareas" ? <TareasVista /> : carpeta === "agenda" ? <AgendaVista /> : <NovedadesVista />}
             </main>
           ) : (
             <>
@@ -416,6 +460,8 @@ function Contenido({ datos, error, cambiar, recargar }: { datos: DatosBandeja; e
             </>
           )}
         </div>
+        <BotonAgregar />
+        {modalTarea && <ModalTarea procesoId={modalTarea.procesoId} tipoInicial={modalTarea.tipo} desde={modalTarea.desde} cerrar={() => setModalTarea(null)} />}
       </div>
     </Ctx.Provider>
   );
@@ -424,11 +470,11 @@ function Contenido({ datos, error, cambiar, recargar }: { datos: DatosBandeja; e
 const CARPETAS: { id: Carpeta; nombre: string; icono: React.ElementType }[] = [
   { id: "resumen", nombre: "Resumen", icono: LayoutList },
   { id: "novedades", nombre: "Novedades", icono: Inbox },
-  { id: "expedientes", nombre: "Expedientes", icono: FolderLock },
-  { id: "solicitudes", nombre: "Solicitudes", icono: Send },
-  { id: "agenda", nombre: "Agenda", icono: CalendarDays },
   { id: "procesos", nombre: "Procesos", icono: FileText },
-  { id: "cobertura", nombre: "Cobertura", icono: ShieldCheck },
+  { id: "solicitudes", nombre: "Memoriales", icono: Send },
+  { id: "tareas", nombre: "Tareas", icono: ListChecks },
+  { id: "agenda", nombre: "Agenda", icono: CalendarDays },
+  { id: "cobertura", nombre: "Revisión", icono: ShieldCheck },
 ];
 
 function Navegacion({ carpeta, conteos, irA }: { carpeta: Carpeta; conteos: Record<Carpeta, number>; irA: (c: Carpeta) => void }) {
@@ -438,7 +484,7 @@ function Navegacion({ carpeta, conteos, irA }: { carpeta: Carpeta; conteos: Reco
         {CARPETAS.map(({ id, nombre, icono: Icono }) => {
           const activa = carpeta === id;
           const n = conteos[id];
-          const destacar = id === "novedades" || id === "expedientes" || id === "cobertura";
+          const destacar = id === "novedades" || id === "procesos" || id === "cobertura" || id === "tareas";
           return (
             <li key={id}>
               <button

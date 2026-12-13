@@ -32,13 +32,14 @@ export function bandeja(usuarioId: string) {
     // Cada registro apunta a un proceso de la lista: los que faltan por confirmar no se envían.
     solicitudes: solicitudesB(usuarioId).filter((s) => ids.has(s.procesoId)),
     audiencias: audienciasB(usuarioId).filter((a) => ids.has(a.procesoId)),
+    tareas: tareasB(usuarioId).filter((t) => ids.has(t.procesoId)),
     cobertura: coberturaB(usuarioId, procesos.map((p) => p.id), actualizando),
     corridas: corridasB(usuarioId),
   };
 }
 
 export function procesosB(usuarioId: string) {
-  const extra = new Map((db.prepare('SELECT radicado, ciudad, correo_despacho, acceso_pedido FROM procesos WHERE usuario_id = ?').all(usuarioId) as any[]).map((f) => [f.radicado, f]));
+  const extra = new Map((db.prepare('SELECT radicado, ciudad, correo_despacho, acceso_pedido, destacado FROM procesos WHERE usuario_id = ?').all(usuarioId) as any[]).map((f) => [f.radicado, f]));
   const acc = accesos(usuarioId);
   return procesosDe(usuarioId).map((p) => {
     const x = extra.get(p.radicado);
@@ -61,7 +62,10 @@ export function procesosB(usuarioId: string) {
         ...(a?.vence && { vence: finDelDia(a.vence) }),
         ...(a && { compartido: fechaIso(a.enviado) }),
         ...(a?.enlace && { enlace: a.enlace }),
+        // Dónde está el expediente: SGDE, OneDrive del juzgado o SAMAI. Sin enlace, se deduce de la jurisdicción.
+        sistema: (a?.sistema === 'onedrive' || a?.sistema === 'samai' ? a.sistema : p.jurisdiccion === 'contencioso' ? 'samai' : 'sgde') as 'sgde' | 'onedrive' | 'samai',
       },
+      destacado: x?.destacado === 1,
       // Si después del pedido llegó un enlace nuevo, el pedido ya se cumplió.
       solicitudAcceso: (x?.acceso_pedido && !(a && Date.parse(a.enviado) > Date.parse(x.acceso_pedido)) ? x.acceso_pedido : null) as string | null,
     };
@@ -115,6 +119,8 @@ function novedadesB(usuarioId: string, reservados: Set<string>) {
       id: e.id as string, procesoId: e.radicado as string, fecha: fechaIso(e.fecha), fuente: FUENTES[e.fuente as Fuente],
       url: (e.url_fuente ?? g.find((x) => x.url_fuente)?.url_fuente ?? '') as string,
       leida: marcada('visto'), archivada: marcada('archivado'),
+      // El despacho la dirigió al abogado: correo de notificación o anotación de SAMAI con su nombre.
+      paraTi: g.some((x) => x.notificado_a_usted === 1),
     };
     if (reservados.has(e.radicado)) {
       // El enlace de un correo puede ser el de la sala de audiencia; el del expediente va en "acceso".
@@ -165,11 +171,24 @@ function solicitudesB(usuarioId: string) {
     const etapa = x.fechas.reduce((m, f, i) => (f ? i : m), 0);
     const principal = x.fuentes.find((f) => f !== 'correo') ?? x.fuentes[0];
     return {
-      id: `sol-${clave}`, procesoId: x.radicado, asunto: x.numero ? `Solicitud ${x.numero}` : 'Memorial', etapa,
+      id: `sol-${clave}`, procesoId: x.radicado, asunto: x.numero ? (/^\d/.test(x.numero) ? `Solicitud ${x.numero}` : x.numero) : 'Memorial', etapa,
       historial: x.fechas.slice(0, etapa + 1).map((f) => (f ? fechaIso(f) : null)), // null = la fuente no registró esa etapa
       canal: FUENTES[principal], inferida: x.inferida,
     };
   });
+}
+
+export const ESTADOS_TAREA = ['pendiente', 'en_curso', 'cumplida', 'descartada'] as const;
+export type EstadoTarea = (typeof ESTADOS_TAREA)[number];
+/** Estado operativo en que una tarea deja el proceso, según lo declara el abogado. */
+export const TIPOS_TAREA = ['notificado', 'impulso', 'despacho', 'secretaria', 'cerrado'] as const;
+
+function tareasB(usuarioId: string) {
+  return (db.prepare('SELECT * FROM tareas WHERE usuario_id = ? ORDER BY creada DESC').all(usuarioId) as any[]).map((t) => ({
+    id: t.id as string, procesoId: t.radicado as string, titulo: t.titulo as string, tipo: (t.tipo ?? null) as (typeof TIPOS_TAREA)[number] | null, nota: (t.nota ?? null) as string | null,
+    vence: (t.vence ?? null) as string | null, estado: t.estado as EstadoTarea, creada: t.creada as string, actualizada: t.actualizada as string,
+    historial: JSON.parse(t.historial) as { estado: EstadoTarea | 'editada'; fecha: string }[],
+  }));
 }
 
 function audienciasB(usuarioId: string) {
@@ -179,8 +198,8 @@ function audienciasB(usuarioId: string) {
     return vistas.has(clave) ? false : vistas.add(clave);
   }).map((a) => ({
     id: a.id, procesoId: a.radicado, tipo: a.tipo ?? 'Audiencia', fecha: a.fechaHora,
-    modalidad: a.enlace ? 'Virtual' as const : 'Sin confirmar' as const,
-    lugar: a.enlace ?? 'Consulte la citación', fuente: FUENTES[a.fuente],
+    modalidad: a.enlace ? 'Virtual' as const : a.lugar ? 'Presencial' as const : 'Sin confirmar' as const,
+    lugar: a.enlace ?? a.lugar ?? 'Consulte la citación', fuente: FUENTES[a.fuente],
   }));
 }
 

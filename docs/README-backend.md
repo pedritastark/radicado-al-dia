@@ -1,4 +1,4 @@
-# Radicado Al Día: guía para el backend
+# LitiGO: guía para el backend
 
 Reto "Mis procesos al día", GovTech Hackathon 2026 (Rama Judicial y Consejo de Estado).
 

@@ -59,7 +59,7 @@ export function agenda(usuarioId: string, dias = 60, radicado?: string): Audienc
       ${radicado ? 'AND t.radicado = ?' : ''} ORDER BY t.fecha_hora`)
     .all(usuarioId, hoy, sumarDias(hoy, dias), ...(radicado ? [radicado] : [])) as any[])
     .map((a) => ({ id: a.id, radicado: a.radicado, fechaHora: a.fecha_hora, fuente: a.fuente,
-      ...(conReserva(a) ? { tipo: 'Audiencia', enlace: null } : { tipo: a.tipo, enlace: a.enlace }) }));
+      ...(conReserva(a) ? { tipo: 'Audiencia', enlace: null } : { tipo: a.tipo, enlace: a.enlace, lugar: a.lugar ?? null }) }));
 }
 
 export function cobertura(usuarioId: string, dia = hoyBogota()): FilaCobertura[] {

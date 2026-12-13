@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
-import { db, registrar } from '../db/index.js';
+import { db, nuevoId, registrar } from '../db/index.js';
+import { hoyBogota } from '../domain/fechas.js';
 import { AVISO_LEGAL } from '../domain/tipos.js';
 import { ingresar, requiereSesion } from './auth.js';
 import { agregarProceso } from './bandeja.js';
@@ -51,9 +52,23 @@ export async function rutas(app: FastifyInstance) {
         cobertura: cobertura(req.usuarioId).filter((c) => c.radicado === p.radicado),
       };
     });
-    priv.post<{ Body: { radicado: string } }>('/api/procesos', async (req, rep) => {
+    // Agregar por radicado. Si el abogado ya tiene el enlace del expediente (SGDE u OneDrive del despacho),
+    // se guarda como acceso: solo el enlace y la fecha de vencimiento, nunca la clave ni el contenido.
+    priv.post<{ Body: { radicado: string; enlace?: string; vence?: string | null } }>('/api/procesos', async (req, rep) => {
+      const enlace = (req.body?.enlace ?? '').trim();
+      const vence = req.body?.vence ?? null;
+      if (enlace && !/^https:\/\/\S+$/.test(enlace)) return rep.code(400).send({ error: 'El enlace debe empezar por https://' });
+      if (vence !== null && !/^\d{4}-\d{2}-\d{2}$/.test(vence)) return rep.code(400).send({ error: 'Fecha de vencimiento no válida' });
       const p = agregarProceso(req.usuarioId, String(req.body?.radicado ?? ''));
-      return p ?? rep.code(400).send({ error: 'El radicado debe tener 23 dígitos' });
+      if (!p) return rep.code(400).send({ error: 'El radicado debe tener 23 dígitos' });
+      if (enlace) {
+        const id = nuevoId();
+        const sistema = /sharepoint|onedrive|1drv\.ms/i.test(enlace) ? 'onedrive' : 'sgde';
+        db.prepare(`INSERT INTO accesos (id, usuario_id, radicado, sistema, enviado, vence, enlace, asociacion, id_mensaje) VALUES (?,?,?,?,?,?,?,?,?)`)
+          .run(id, req.usuarioId, p.radicado, sistema, hoyBogota(), vence, enlace, 'confirmada', `manual-${id}`);
+        registrar(req.usuarioId, 'acceso_manual', { radicado: p.radicado });
+      }
+      return p;
     });
     // Procesos encontrados por nombre en SAMAI: quedan "por confirmar" hasta que el abogado los acepte.
     priv.post<{ Body: { nombre: string; corporaciones?: string[] } }>('/api/procesos/descubrir', async (req) => {

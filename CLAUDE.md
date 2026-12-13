@@ -1,6 +1,6 @@
-# CLAUDE.md — Radicado Al Día (reto "Mis procesos al día", GovTech Hackathon 2026)
+# CLAUDE.md — LitiGO (reto "Mis procesos al día", GovTech Hackathon 2026)
 
-Nombre del producto: **Radicado Al Día**.
+Nombre del producto: **LitiGO**.
 
 Contexto del proyecto para agentes. Fuente oficial del reto: https://hack.usecroma.com/retos/mis-procesos-al-dia (versión Markdown: `curl -s https://hack.usecroma.com/retos/mis-procesos-al-dia/md`).
 

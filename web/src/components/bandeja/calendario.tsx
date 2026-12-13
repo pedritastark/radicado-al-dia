@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { ahora, type Audiencia } from "@/lib/data";
+import { ahora, diasHasta, type Audiencia, type Tarea } from "@/lib/data";
+import { PUNTO_TONO, tonoUrgencia } from "./pill";
 
 const TZ = "America/Bogota";
 export const claveDia = (d: Date | string) => new Date(d).toLocaleDateString("en-CA", { timeZone: TZ });
@@ -11,12 +12,15 @@ const DIAS = ["L", "M", "M", "J", "V", "S", "D"];
 /** Calendario mensual compacto. Marca hoy, la ventana de 7 días y los días con audiencias. */
 export function Calendario({
   audiencias,
+  tareas = [],
   seleccionado,
   onSeleccionar,
   ventana = 7,
   compacto = false,
 }: {
   audiencias: Audiencia[];
+  /** Tareas abiertas con fecha: se marcan con un cuadrito, distinto del punto de las audiencias. */
+  tareas?: Tarea[];
   seleccionado: string | null;
   onSeleccionar: (dia: string | null) => void;
   ventana?: number;
@@ -31,6 +35,9 @@ export function Calendario({
     const k = claveDia(a.fecha);
     porDia.set(k, [...(porDia.get(k) ?? []), a]);
   }
+
+  const tareasDia = new Map<string, number>();
+  for (const t of tareas) if (t.vence) tareasDia.set(t.vence, (tareasDia.get(t.vence) ?? 0) + 1);
 
   const primero = new Date(Date.UTC(mes.anio, mes.mes, 1));
   const desfase = (primero.getUTCDay() + 6) % 7; // lunes = 0
@@ -70,6 +77,7 @@ export function Calendario({
         {celdas.map((k, i) => {
           if (!k) return <span key={`v${i}`} />;
           const n = porDia.get(k)?.length ?? 0;
+          const nt = tareasDia.get(k) ?? 0;
           const esHoy = k === hoy;
           const enVentana = k >= hoy && k <= finVentana;
           const sel = k === seleccionado;
@@ -79,7 +87,7 @@ export function Calendario({
               key={k}
               onClick={() => onSeleccionar(sel ? null : k)}
               aria-pressed={sel}
-              aria-label={`${k}${n ? `, ${n} audiencia${n > 1 ? "s" : ""}` : ""}`}
+              aria-label={`${k}${n ? `, ${n} audiencia${n > 1 ? "s" : ""}` : ""}${nt ? `, ${nt} tarea${nt > 1 ? "s" : ""}` : ""}`}
               className={`relative mx-auto flex ${compacto ? "size-[30px] text-[13px]" : "size-9 text-sm"} flex-col items-center justify-center rounded-full tabular-nums transition-colors ${
                 sel
                   ? "bg-primary text-primary-foreground"
@@ -91,20 +99,17 @@ export function Calendario({
               } ${esHoy && !sel ? "font-semibold ring-1 ring-primary ring-inset" : ""} ${n ? "font-medium" : ""}`}
             >
               {Number(k.slice(8))}
-              {n > 0 && (
-                <span className={`absolute ${compacto ? "bottom-0.5" : "bottom-1"} flex gap-0.5`}>
+              {(n > 0 || nt > 0) && (
+                <span className={`absolute ${compacto ? "bottom-0.5" : "bottom-1"} flex items-center gap-0.5`}>
                   {Array.from({ length: Math.min(n, 3) }).map((_, j) => (
-                    <span key={j} className={`size-1 rounded-full ${sel ? "bg-primary-foreground" : "bg-primary"}`} />
+                    <span key={j} className={`size-1 rounded-full ${sel ? "bg-primary-foreground" : pasado ? "bg-muted-foreground/50" : PUNTO_TONO[tonoUrgencia(diasHasta(porDia.get(k)![0].fecha))]}`} />
                   ))}
+                  {nt > 0 && <span className={`size-[5px] rounded-[1px] ${sel ? "bg-primary-foreground" : pasado ? "bg-rose-600" : "bg-slate-600"}`} />}
                 </span>
               )}
             </button>
           );
         })}
-      </div>
-      <div className={`mt-3 items-center gap-4 text-[11px] text-muted-foreground ${compacto ? "hidden" : "flex"}`}>
-        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-accent ring-1 ring-primary/20" /> Próximos {ventana} días</span>
-        <span className="flex items-center gap-1.5"><span className="size-1 rounded-full bg-primary" /> Audiencia</span>
       </div>
     </div>
   );

@@ -79,6 +79,13 @@ async function consultarUno(p: Proceso): Promise<ResultadoConsulta> {
   // Con reserva no se pide nada más.
   if (proceso.reservado) return { radicado: p.radicado, estado: 'ok', proceso, actuaciones: [] };
 
+  // Revisión incremental: si la fecha de la última actuación no cambió, no se piden las páginas de actuaciones.
+  // Solo cuando ya conocemos el proceso y esa fecha no es hoy (el mismo día pueden llegar más actuaciones).
+  const yaGuardadas = (db.prepare("SELECT COUNT(*) AS n FROM eventos WHERE fuente = 'cpnu' AND radicado = ?").get(p.radicado) as { n: number }).n;
+  if (registros.length === 1 && p.clase && yaGuardadas > 0 && proceso.ultimaActuacion && proceso.ultimaActuacion === p.ultimaActuacion && proceso.ultimaActuacion < hoyBogota()) {
+    return { radicado: p.radicado, estado: 'ok', proceso, actuaciones: [], detalle: 'sin cambios desde la última revisión' };
+  }
+
   // El detalle (clase y código del despacho) se pide solo la primera vez.
   const detalle = p.clase ? null : await get(`Proceso/Detalle/${principal.idProceso}`);
   const guardadas = db.prepare("SELECT id_externo, MAX(documentos) AS documentos FROM eventos WHERE fuente = 'cpnu' AND radicado = ? GROUP BY id_externo")

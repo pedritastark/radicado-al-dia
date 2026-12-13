@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { diaMes, type Novedad, type Proceso } from "@/lib/data";
-import { ESTADOS_PROCESALES, clasificar, type EstadoProcesal } from "@/lib/estado-procesal";
+import { useBandeja } from "./estado";
+import { COLOR_ESTADO as COLOR, ESTADOS_PROCESALES, ORDEN_ESTADOS as ORDEN, clasificar, type EstadoProcesal } from "@/lib/estado-procesal";
 
 /**
  * Paleta sobria, a tono con el azul institucional del encabezado: marino, azul acero, verde pizarra y ladrillo.
@@ -11,16 +12,6 @@ import { ESTADOS_PROCESALES, clasificar, type EstadoProcesal } from "@/lib/estad
  * entre vecinos. Al ser apagada, la identidad la refuerzan la leyenda con cifras y los huecos entre porciones.
  * "Terminados" va en gris claro a propósito: es histórico y no compite con lo activo.
  */
-const COLOR: Record<EstadoProcesal, string> = {
-  tramite: "#1e3a5f",
-  despacho: "#7a9cc6",
-  ejecucion: "#3d7d6e",
-  alerta: "#a8572e",
-  terminado: "#cbd2da",
-  sin_datos: "#eef1f4",
-};
-const ORDEN: EstadoProcesal[] = ["tramite", "despacho", "ejecucion", "alerta", "terminado", "sin_datos"];
-
 const R = 64; // radio medio del anillo
 const GROSOR = 18;
 const C = 2 * Math.PI * R;
@@ -29,7 +20,8 @@ const HUECO = 2; // separación de 2px entre porciones
 export function TortaEstados({ procesos, novedades, onVer }: { procesos: Proceso[]; novedades: Novedad[]; onVer: () => void }) {
   const [activo, setActivo] = useState<EstadoProcesal | null>(null);
   const total = procesos.length;
-  const clasificados = procesos.map((p) => ({ p, ...clasificar(p, novedades) }));
+  const { tareas } = useBandeja();
+  const clasificados = procesos.map((p) => ({ p, ...clasificar(p, novedades, tareas) }));
   const datos = ORDEN.map((k) => {
     const lista = clasificados.filter((c) => c.estado === k);
     return { k, n: lista.length, lista };
@@ -110,7 +102,7 @@ export function TortaEstados({ procesos, novedades, onVer }: { procesos: Proceso
                 onMouseLeave={() => setActivo(null)}
                 onFocus={() => setActivo(d.k)}
                 onBlur={() => setActivo(null)}
-                title={`${ESTADOS_PROCESALES[d.k].incluye}${d.lista.length ? `\n\n${d.lista.map((c) => `· ${c.p.despacho}${c.por ? ` — ${c.por.titulo} (${diaMes(c.por.fecha)})` : ""}`).join("\n")}` : ""}`}
+                title={`${ESTADOS_PROCESALES[d.k].incluye}${d.lista.length ? `\n\n${d.lista.map((c) => `· ${c.p.despacho}${c.porTarea ? ` — tu tarea: ${c.porTarea.titulo}` : c.por ? ` — ${c.por.titulo} (${diaMes(c.por.fecha)})` : ""}`).join("\n")}` : ""}`}
                 className={`flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[13px] transition-colors ${activo === d.k ? "bg-muted" : ""} ${activo && activo !== d.k ? "text-muted-foreground" : ""}`}
               >
                 <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: COLOR[d.k] }} />
@@ -130,7 +122,7 @@ export function TortaEstados({ procesos, novedades, onVer }: { procesos: Proceso
             <span className="font-medium text-foreground">{ESTADOS_PROCESALES[foco.k].nombre}.</span> {ESTADOS_PROCESALES[foco.k].incluye}
           </>
         ) : (
-          "Pasa el cursor por una porción o categoría para ver qué incluye. Se deduce del tipo de la última actuación."
+          "Pasa el cursor por una porción o categoría para ver qué incluye. Lo define tu tarea abierta o, si no hay, la última actuación."
         )}
       </p>
     </section>

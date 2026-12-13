@@ -12,6 +12,13 @@ export const config = {
   modoDatos: (process.env.MODO_DATOS ?? 'fixtures') as ModoDatos,
   carpetaFixtures: './data/fixtures',
 
+  // Avisos del navegador (Web Push, estándar abierto): llegan por el servicio push del propio navegador, sin correo.
+  push: {
+    publica: process.env.VAPID_PUBLIC_KEY ?? '',
+    privada: process.env.VAPID_PRIVATE_KEY ?? '',
+    sujeto: process.env.VAPID_SUBJECT ?? 'mailto:avisos@example.com',
+  },
+
   croma: {
     baseUrl: process.env.CROMA_BASE_URL || 'https://api.croma.run',
     apiKey: (process.env.CROMA_API_KEY ?? '').trim(),
@@ -37,9 +44,11 @@ export const config = {
   publicaciones: {
     portal: 'https://publicacionesprocesales.ramajudicial.gov.co/web/publicaciones-procesales/inicio',
     pausaMs: 1_500,
-    esperaMaximaMs: 45_000,
+    esperaMaximaMs: 15_000, // cuando funciona responde en 1 a 2 s; más que esto es que está saturado
     diasAtras: 15,
     maxPaginas: 10,
+    topeCorridaMs: 120_000, // tiempo máximo de toda la revisión; lo que no alcance queda "hoy no se revisó"
+    despachosCaidos: 2, // si tantos despachos seguidos no responden, el portal está caído: no se insiste
   },
 
   mockCe: {

@@ -33,7 +33,7 @@ export const TONO_TIPO: Record<string, Tono> = {
   Oficio: "gris",
   Memorial: "gris",
 };
-export const TONO_ETAPA: Tono[] = ["gris", "cielo", "azul", "violeta", "verde"];
+export const TONO_ETAPA: Tono[] = ["cielo", "azul", "teal", "ambar", "verde"];
 
 export function Pill({ texto, tono, className = "" }: { texto: string; tono: Tono; className?: string }) {
   return (
@@ -44,3 +44,22 @@ export function Pill({ texto, tono, className = "" }: { texto: string; tono: Ton
   );
 }
 
+
+/**
+ * Urgencia de una fecha futura como mapa de calor: rojo = inminente, azul = lejana.
+ * Se usa en las audiencias (pills del resumen y puntos del calendario).
+ */
+export function tonoUrgencia(dias: number): Tono {
+  if (dias <= 1) return "rosa";
+  if (dias <= 3) return "naranja";
+  if (dias <= 5) return "ambar";
+  if (dias <= 10) return "cielo";
+  return "azul";
+}
+export const PUNTO_TONO: Partial<Record<Tono, string>> = {
+  rosa: "bg-rose-500",
+  naranja: "bg-orange-500",
+  ambar: "bg-amber-500",
+  cielo: "bg-sky-500",
+  azul: "bg-blue-600",
+};

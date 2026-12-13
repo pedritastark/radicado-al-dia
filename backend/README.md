@@ -1,4 +1,4 @@
-# Radicado Al Día · backend
+# LitiGO · backend
 
 Servicio que consulta las fuentes y entrega los datos a `../web`. Node + TypeScript + Fastify + SQLite. CPNU por su API pública; SAMAI y directorio de correos por Croma.
 
