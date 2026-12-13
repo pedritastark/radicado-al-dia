@@ -56,6 +56,7 @@ export const config = {
       'consejodeestado.gov.co',
       'notificacionesrj.gov.co',
     ],
+    remitenteSamai: 'samai@notificacionesrj.gov.co',
     remitenteSiugj: 'notificaciones1siugj@deaj.ramajudicial.gov.co',
   },
 

@@ -42,6 +42,8 @@ export interface Novedad {
   archivada: boolean;
   /** Otras fuentes donde aparece la misma actuación (se unen en un solo registro). */
   tambienEn?: Fuente[];
+  /** Enlace que traía el correo de notificación. Solo páginas oficiales de la Rama; si falta, el botón no sale. */
+  enlaceCorreo?: string;
   /** Documento de la actuación: enlace al PDF público o, si no lo hay, a la página de la fuente. */
   documento?: { nombre: string; estado: "enlace"; origen: Fuente; url: string; enlaces: string[] };
   /** Fechas que registró el despacho. Se muestran tal cual: la app no calcula términos. */

@@ -61,6 +61,7 @@ agenda → 7 recibe un resumen.
 | CPNU | API pública v2, sin clave | Proceso, actuaciones con id estable, reserva, fechas de término registradas |
 | SAMAI | Croma | Actuaciones completas, apoderados, enlaces oficiales; memoriales por etapa derivados de tipos de actuación |
 | Buzón del abogado | Carpeta de .eml/.json (demo); Gmail API o Microsoft Graph (producción) | Accesos SGDE, notificaciones SAMAI/SIUGJ/TYBA, citaciones, acuses |
+| Correo de notificación de SAMAI | `samai@notificacionesrj.gov.co`; formato confirmado con un correo real (12 dic 2026) | El enlace "Proceso" (`list_procesos.aspx?guid=` radicado + corporación) va a `enlaceCorreo`; el número de notificación evita repetir directo y reenviado. El pie habla de "memoriales": no es un acuse. Ver `correo/enlaces.ts` y `correo/reenvio.ts` |
 | SGDE | Solo por el correo de "compartir" | Radicado, despacho, fechas, vencimiento, enlace; la clave se enmascara y no se guarda |
 | SIUGJ (laboral) | Sin API; no aparece en la CPNU desde 5 dic 2023 | Notificaciones de `notificaciones1siugj@deaj.ramajudicial.gov.co` |
 | Publicaciones Procesales | Sin API, pero la página se consulta por GET con el despacho (12 primeros dígitos) y fechas (`src/connectors/publicaciones.ts`, probado con 7 juzgados) | Estado, fecha y enlace a cada PDF; el nombre del archivo suele traer el proceso (no se guarda). Si no lo trae, se avisa "Estado del despacho sin número de proceso" |

@@ -526,7 +526,7 @@ export function CuerpoNovedad({ n }: { n: Novedad }) {
   const doc = n.documento;
   const enlacesDoc = doc ? (doc.enlaces.length ? doc.enlaces : [doc.url || URL_FUENTE[doc.origen]]).filter(Boolean) : [];
   // El enlace propio de la novedad va a la actuación; para las demás fuentes, a su página de consulta.
-  const enlaceDe = (f: Fuente) => (f === "Correo inscrito" ? undefined : (f === n.fuente && n.url) || URL_FUENTE[f]);
+  const enlaceDe = (f: Fuente) => (f === "Correo inscrito" ? n.enlaceCorreo : (f === n.fuente && n.url) || URL_FUENTE[f]);
 
   return (
     <div className="max-w-4xl space-y-6">
@@ -560,7 +560,7 @@ export function CuerpoNovedad({ n }: { n: Novedad }) {
               accion={
                 enlaceDe(f) ? (
                   <a href={enlaceDe(f)} target="_blank" rel="noreferrer" className={boton({ variant: "outline", size: "sm" })}>
-                    Abrir en {nombreFuente(f)}
+                    {f === "Correo inscrito" ? "Abrir enlace del correo" : `Abrir en ${nombreFuente(f)}`}
                   </a>
                 ) : (
                   <span className="text-xs text-muted-foreground">En tu buzón</span>

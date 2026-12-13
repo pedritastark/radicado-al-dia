@@ -166,6 +166,7 @@ interface Novedad {
   leida: boolean;
   archivada: boolean;        // el abogado la dio por revisada y la quitó de la lista
   tambienEn?: Fuente[];      // la misma actuación vista en otras fuentes
+  enlaceCorreo?: string;     // enlace que traía el correo de notificación
   documento?: {
     nombre: string;          // siempre "Documento de la actuación"
     estado: "enlace";
@@ -182,6 +183,7 @@ interface Novedad {
 - **`documento.nombre`** es genérico porque los nombres de archivo suelen traer nombres de personas.
 - **`terminoRegistrado`** son las fechas que escribió el despacho en la CPNU. Si se muestran, van tal cual y con su nota; la app no calcula términos. Hoy la interfaz no las muestra.
 - **La primera vez** que se revisa un proceso, lo anterior a los últimos 7 días llega con `leida: true`, para no marcar todo el historial como nuevo.
+- **`enlaceCorreo`** es el enlace al proceso que venía en el correo de notificación (en SAMAI, el de la palabra "Proceso"). Solo si es de una página oficial de la Rama y no nombra otro proceso. No se envían los de video, ventanilla ni validador. Si falta, el correo no traía uno que sirviera.
 - **Deduplicación.** Dos registros se unen si son del mismo proceso, la misma fecha y las mismas palabras en el tipo de actuación. El correo que notifica una actuación se une a ella si ese día hay un solo correo y una sola actuación posibles. Ante la duda quedan separados, para no esconder una novedad.
 
 ### 3.4 `Solicitud` (memoriales y solicitudes)

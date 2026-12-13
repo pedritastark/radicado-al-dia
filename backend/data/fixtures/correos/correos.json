@@ -25,11 +25,11 @@
   },
   {
     "id": "m-004",
-    "from": "notificaciones.prueba@consejodeestado.gov.co",
+    "from": "samai@notificacionesrj.gov.co",
     "to": "abogada.demo@ejemplo.co",
     "date": "2026-11-18T10:30:00-05:00",
-    "subject": "Notificación de providencia 25000234100020220088401",
-    "text": "Se notifica sentencia de fecha 29/10/2026 en el proceso 25000234100020220088401. Consulte en https://samai.consejodeestado.gov.co/"
+    "subject": "NOTIFICA ACTUACION PROCESAL RAD 2022-00884-01",
+    "html": "<h1>NOTIFICA ACTUACION PROCESAL RAD 2022-00884-01</h1><p>NOTIFICACIÓN No. 900001</p><p>RADICACIÓN: 25000-23-41-000-2022-00884-01</p><p>Para los fines pertinentes me permito informarle que en el proceso de la referencia se dispuso Sentencia.</p><p>Para consultar y visualizar el expediente ingrese al siguiente link de SAMAI: <a href=\"https://samai.consejodeestado.gov.co/Vistas/Casos/list_procesos.aspx?guid=250002341000202200884011100103\">Proceso</a>. En caso de no visualizarlo, tenga en cuenta los pasos indicados en el siguiente video: <a href=\"https://www.consejodeestado.gov.co/manuales/manualsujetos/knowledge-base/ventanilla-virtual/#articleTOC_4\">Acceso virtual a Expediente</a>.</p><p>El medio dispuesto para la radicación de demandas, memoriales y solicitudes es la <a href=\"https://ventanillavirtual.consejodeestado.gov.co/\">URL Ventanilla de Atención Virtual</a>.</p><p>Valide los documentos en: <a href=\"https://samai.consejodeestado.gov.co/Vistas/documentos/evalidador\">URL Validador</a></p>"
   },
   {
     "id": "m-005",
