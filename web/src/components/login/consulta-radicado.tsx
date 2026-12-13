@@ -85,48 +85,68 @@ export function ConsultaRadicado({
     setTimeout(() => setCopiado(false), 1500);
   };
 
+  // Formulario compacto en una fila cuando ya hay resultado, para que todo quepa sin desplazarse.
+  const enFila = Boolean(r);
+  const dias = (d?: string | null) => (d ? fecha(d) : null);
+
   return (
     <>
       <h2 className="text-2xl font-semibold tracking-tight">
         ¿Dónde está mi proceso?
       </h2>
       <form
-        className="mt-8 space-y-4"
+        className={enFila ? "mt-5" : "mt-8 space-y-4"}
         onSubmit={(e) => {
           e.preventDefault();
           consultar(texto);
         }}
       >
         <div className="space-y-2">
-          <Label htmlFor="radicado">Número de radicado (23 dígitos)</Label>
-          <Input
-            id="radicado"
-            inputMode="numeric"
-            autoComplete="off"
-            placeholder="76001-40-03-032-2022-00372-00"
-            value={texto}
-            onChange={(e) => setTexto(e.target.value)}
-            aria-invalid={!!error}
-            className="h-10 font-mono"
-          />
+          <Label htmlFor="radicado" className={enFila ? "sr-only" : ""}>
+            Número de radicado (23 dígitos)
+          </Label>
+          <div className={enFila ? "flex gap-2" : ""}>
+            <Input
+              id="radicado"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="76001-40-03-032-2022-00372-00"
+              value={texto}
+              onChange={(e) => setTexto(e.target.value)}
+              aria-invalid={!!error}
+              className="h-10 font-mono"
+            />
+            {enFila && (
+              <Button
+                type="submit"
+                className="h-10 shrink-0"
+                disabled={cargando}
+                aria-label="Consultar"
+              >
+                {cargando ? <Loader2 className="animate-spin" /> : <Search />}
+              </Button>
+            )}
+          </div>
           {error && (
             <p role="alert" className="text-xs text-destructive">
               {error}
             </p>
           )}
         </div>
-        <Button type="submit" className="h-10 w-full" disabled={cargando}>
-          {cargando ? <Loader2 className="animate-spin" /> : <Search />}{" "}
-          Consultar
-        </Button>
+        {!enFila && (
+          <Button type="submit" className="h-10 w-full" disabled={cargando}>
+            {cargando ? <Loader2 className="animate-spin" /> : <Search />}{" "}
+            Consultar
+          </Button>
+        )}
       </form>
 
       {r && (
-        <section aria-live="polite" className="mt-8 space-y-4">
-          {/* El proceso */}
+        <section aria-live="polite" className="mt-5 space-y-3">
+          {/* El proceso, en resumen */}
           <div className="rounded-lg border p-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-xs text-muted-foreground">
                 {formatoRadicado(r.radicado)}
               </span>
               <button
@@ -142,57 +162,42 @@ export function ConsultaRadicado({
                 {copiado ? "Copiado" : "Copiar"}
               </button>
             </div>
-
             {r.reservado ? (
-              <p className="mt-3 flex items-start gap-2 rounded-md bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+              <p className="mt-2 flex items-start gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
                 <Lock className="mt-0.5 size-4 shrink-0" />
-                Proceso con reserva: no se muestran sus datos. Solo las partes y
-                sus apoderados pueden consultarlo ante el despacho.
+                Proceso con reserva: no se muestran sus datos.
               </p>
             ) : (
               <>
-                <h3 className="mt-2 font-semibold">
-                  {r.cpnu?.despacho ??
-                    `Despacho ${r.codigoDespacho} (según el radicado)`}
+                <h3 className="mt-1 font-semibold leading-snug">
+                  {r.cpnu?.despacho ?? `Despacho ${r.codigoDespacho}`}
                 </h3>
-                <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
-                  <Dato titulo="Jurisdicción">{r.jurisdiccion}</Dato>
-                  {r.cpnu?.clase && (
-                    <Dato titulo="Clase de proceso">{r.cpnu.clase}</Dato>
-                  )}
-                  {(r.despacho?.ciudad || r.cpnu?.departamento) && (
-                    <Dato titulo="Ciudad">
-                      {[r.despacho?.ciudad, r.cpnu?.departamento]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </Dato>
-                  )}
-                  {r.cpnu?.fechaRadicacion && (
-                    <Dato titulo="Radicado el">
-                      {fecha(r.cpnu.fechaRadicacion)}
-                    </Dato>
-                  )}
-                  {r.cpnu?.ultimaActuacion && (
-                    <Dato titulo="Última actuación registrada">
-                      {fecha(r.cpnu.ultimaActuacion)}
-                    </Dato>
-                  )}
-                  <Dato titulo="Instancia">
-                    {r.instancia === "00"
-                      ? "Primera instancia"
-                      : `Código ${r.instancia}`}
-                  </Dato>
-                </dl>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {[
+                    r.jurisdiccion,
+                    r.cpnu?.clase,
+                    r.despacho?.ciudad ?? r.cpnu?.departamento,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+                {r.cpnu?.ultimaActuacion && (
+                  <p className="mt-2 text-sm">
+                    Última actuación:{" "}
+                    <span className="font-medium">
+                      {dias(r.cpnu.ultimaActuacion)}
+                    </span>
+                  </p>
+                )}
                 {r.cpnu && !r.cpnu.encontrado && (
-                  <p className="mt-3 flex items-start gap-2 text-sm text-muted-foreground">
-                    <Info className="mt-0.5 size-4 shrink-0" />
-                    La CPNU no tiene este radicado. Puede estar en otro sistema
-                    (por ejemplo, SAMAI) o el número puede tener un error.
+                  <p className="mt-2 flex items-start gap-1.5 text-xs text-muted-foreground">
+                    <Info className="mt-0.5 size-3.5 shrink-0" /> La CPNU no
+                    tiene este radicado; revísalo en las fuentes de abajo.
                   </p>
                 )}
                 {r.cpnuError && (
-                  <p className="mt-3 flex items-start gap-2 text-sm text-muted-foreground">
-                    <ShieldAlert className="mt-0.5 size-4 shrink-0" />
+                  <p className="mt-2 flex items-start gap-1.5 text-xs text-muted-foreground">
+                    <ShieldAlert className="mt-0.5 size-3.5 shrink-0" />{" "}
                     {r.cpnuError}
                   </p>
                 )}
@@ -200,83 +205,58 @@ export function ConsultaRadicado({
             )}
           </div>
 
-          {/* Dónde consultarlo */}
-          <div className="rounded-lg border">
-            <h3 className="border-b px-4 py-2.5 text-sm font-semibold">
+          {/* Dónde consultarlo: una fila de botones */}
+          <div>
+            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
               Dónde consultarlo
-            </h3>
-            <ul className="divide-y">
+            </p>
+            <div className="flex flex-wrap gap-2">
               {r.enlaces.map((e) => (
-                <li key={e.fuente} className="space-y-2 px-4 py-3">
-                  <div>
-                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      {e.fuente}
-                    </p>
-                    <p className="text-sm font-medium">{e.titulo}</p>
-                    <p className="text-xs text-muted-foreground">{e.detalle}</p>
-                  </div>
-                  <div className="flex gap-2">
-                    <a
-                      href={e.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className={buttonVariants({ size: "sm" })}
-                    >
-                      <ExternalLink /> Abrir
-                    </a>
-                    {e.copiarRadicado && (
-                      <Button variant="outline" size="sm" onClick={copiar}>
-                        {copiado ? <Check /> : <Copy />} Copiar radicado
-                      </Button>
-                    )}
-                  </div>
-                </li>
+                <a
+                  key={e.fuente}
+                  href={e.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={e.detalle}
+                  onClick={e.copiarRadicado ? copiar : undefined}
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  <ExternalLink />{" "}
+                  {e.fuente === "Publicaciones Procesales"
+                    ? "Publicaciones"
+                    : e.fuente}
+                </a>
               ))}
               {r.despacho && (
-                <li className="space-y-2 px-4 py-3">
-                  <div>
-                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Correo del despacho
-                    </p>
-                    <p className="break-all text-sm font-medium">
-                      {r.despacho.correo}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      Del directorio oficial de la Rama Judicial. Es el canal
-                      para pedir acceso al expediente electrónico.
-                    </p>
-                  </div>
-                  <a
-                    href={`mailto:${r.despacho.correo}`}
-                    className={buttonVariants({
-                      variant: "outline",
-                      size: "sm",
-                    })}
-                  >
-                    <Mail /> Escribir
-                  </a>
-                </li>
+                <a
+                  href={`mailto:${r.despacho.correo}`}
+                  title={`${r.despacho.correo}: canal para pedir acceso al expediente`}
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  <Mail /> Correo del despacho
+                </a>
               )}
-            </ul>
+            </div>
+            {r.enlaces.some((e) => e.copiarRadicado) && (
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                Al abrir la CPNU copiamos el radicado: pégalo en la búsqueda.
+              </p>
+            )}
           </div>
 
-          {/* Invitación */}
-          <div className="rounded-lg border border-primary/20 bg-primary/5 p-4 text-sm">
-            <p>
-              <span className="font-semibold">
-                ¿Eres el abogado de este proceso?
-              </span>{" "}
-              En LitiGO te avisamos cuando cambie, reunimos los enlaces de tus
-              expedientes y te decimos qué se va a vencer.
-            </p>
-            <Button size="sm" className="mt-3" onClick={onSoyAbogado}>
-              Ingresar como abogado <ArrowRight />
-            </Button>
-          </div>
-
-          <p className="flex items-start gap-2 text-xs text-muted-foreground">
-            <Info className="mt-0.5 size-3.5 shrink-0" />
-            {r.aviso} No guardamos tu consulta.
+          <p className="text-sm">
+            <span className="text-muted-foreground">¿Eres el abogado?</span>{" "}
+            <button
+              type="button"
+              onClick={onSoyAbogado}
+              className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+            >
+              Síguelo en LitiGO <ArrowRight className="size-3.5" />
+            </button>
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Información pública e informativa: no reemplaza la notificación
+            judicial.
           </p>
         </section>
       )}
@@ -292,20 +272,5 @@ export function ConsultaRadicado({
         </div>
       )}
     </>
-  );
-}
-
-function Dato({
-  titulo,
-  children,
-}: {
-  titulo: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div>
-      <dt className="text-xs text-muted-foreground">{titulo}</dt>
-      <dd>{children}</dd>
-    </div>
   );
 }
