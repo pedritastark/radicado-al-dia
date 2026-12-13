@@ -43,9 +43,23 @@ const clic = async (loc, pausa = 350) => { await ir(loc, pausa); await pg.mouse.
 const w = (ms) => pg.waitForTimeout(ms);
 
 
-// Ingreso
-await pg.goto("http://localhost:3000/"); await w(1400);
-await paso(0, "Ingresa con el correo donde recibe los expedientes");
+// Consulta pública por radicado (Personas), sin iniciar sesión
+await pg.goto("http://localhost:3000/"); await w(1200);
+await paso(0, "Cualquier persona consulta su proceso con el radicado, sin iniciar sesión");
+await clic(pg.getByRole("tab", { name: "Personas" })); await w(600);
+await clic(pg.locator("#radicado")); await pg.keyboard.type("76001-40-03-032-2022-00372-00", { delay: 28 }); await w(250);
+await clic(pg.getByRole("button", { name: "Consultar" }));
+await pg.getByText("Dónde consultarlo").waitFor(); await w(700);
+await paso(0, "Despacho, clase, última actuación y dónde consultarlo en las fuentes oficiales");
+await ir(pg.getByText("JUZGADO 032 CIVIL MUNICIPAL DE CALI")); await w(1300);
+await ir(pg.getByRole("link", { name: "CPNU" })); await w(900);
+await ir(pg.getByRole("link", { name: "Correo del despacho" })); await w(900);
+await ir(pg.getByRole("button", { name: /Síguelo en LitiGO/ })); await w(700);
+await clic(pg.getByRole("tab", { name: "Abogados" })); await w(700);
+
+// Ingreso (el cronómetro de la revisión empieza aquí)
+await pg.evaluate(() => sessionStorage.removeItem("__ini"));
+await paso(0, "El abogado ingresa con el correo donde recibe los expedientes");
 await clic(pg.locator("input[type=email]")); await pg.keyboard.type("abogada.demo@ejemplo.co", { delay: 32 }); await w(300);
 await clic(pg.locator("button[type=submit]"));
 await pg.waitForURL("**/bandeja"); await w(1500);
