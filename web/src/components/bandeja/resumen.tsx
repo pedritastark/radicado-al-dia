@@ -32,8 +32,8 @@ export function Resumen() {
   const conEtapas = (s: Solicitud) => solicitudConEtapas(s, procesoPorId(s.procesoId));
   const [dia, setDia] = useState<string | null>(null);
 
-  // De la más antigua a la más fresca: lo que lleva más tiempo sin revisar va primero.
-  const novedades = todas.filter((n) => !n.leida).sort((a, b) => +new Date(a.fecha) - +new Date(b.fecha));
+  // La más reciente primero, como en la vista de Novedades.
+  const novedades = todas.filter((n) => !n.leida).sort((a, b) => +new Date(b.fecha) - +new Date(a.fecha));
   const memoriales = solicitudes
     .filter((s) => s.etapa < ETAPAS.length - 1)
     // Como en novedades: lo que lleva más tiempo quieto va primero.
