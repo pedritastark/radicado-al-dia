@@ -17,6 +17,18 @@ export function fechaCorreo(s: string): string | null {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
+// "martes, 10 de noviembre de 2026 16:31" o "… 4:31 p. m." → ISO (o solo el día, si no trae hora).
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+export function fechaLarga(s: string): string | null {
+  const m = s.toLowerCase().match(/(\d{1,2}) de ([a-z]+) (?:de |del )?(\d{4})(?:\D{1,12}(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap])?)?/);
+  const mes = m ? MESES.indexOf(m[2].replace('setiembre', 'septiembre')) + 1 : 0;
+  if (!m || !mes) return null;
+  const dia = `${m[3]}-${String(mes).padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  if (!m[4]) return dia;
+  const h = (Number(m[4]) % 12) + (m[6] === 'p' || (!m[6] && Number(m[4]) >= 12) ? 12 : 0);
+  return fechaCorreo(`${dia}T${String(h).padStart(2, '0')}:${m[5]}`);
+}
+
 export function diasEntre(desde: string, hasta: string): number {
   const a = Date.UTC(+desde.slice(0, 4), +desde.slice(5, 7) - 1, +desde.slice(8, 10));
   const b = Date.UTC(+hasta.slice(0, 4), +hasta.slice(5, 7) - 1, +hasta.slice(8, 10));

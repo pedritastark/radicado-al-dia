@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import { simpleParser, type ParsedMail } from 'mailparser';
 import { fechaCorreo } from '../domain/fechas.js';
+import { enlacesDeHtml, enlacesDeTexto, type Enlace } from './enlaces.js';
 
 // Correo tal como se lee. Vive solo en memoria durante el procesamiento: nunca se guarda.
 export interface CorreoCrudo {
@@ -11,10 +12,17 @@ export interface CorreoCrudo {
   asunto: string;
   fecha: string; // ISO
   texto: string;
+  enlaces: Enlace[]; // del HTML si lo hay: ahí la dirección va detrás de una palabra ("Proceso")
 }
 
 // Direcciones de correo que aparezcan en un texto o en una lista.
 const direcciones = (v: unknown): string[] => JSON.stringify(v ?? '').toLowerCase().match(/[\w.+-]+@[\w.-]+\w/g) ?? [];
+
+const sinEtiquetas = (html: string) => html.replace(/<(style|script)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<(br|\/p|\/div|\/h\d|\/li|\/tr)\b[^>]*>/gi, '\n').replace(/<[^>]+>/g, ' ');
+const enlacesDe = (html: string, texto: string): Enlace[] => {
+  const deHtml = enlacesDeHtml(html);
+  return deHtml.length ? deHtml : enlacesDeTexto(texto);
+};
 
 const destinatariosEml = (m: ParsedMail) =>
   direcciones([m.to, m.cc, m.headers.get('delivered-to')].map((x: any) => (Array.isArray(x) ? x.map((y) => y?.text ?? y) : x?.text ?? x)));
@@ -23,13 +31,16 @@ async function leerEml(ruta: string, nombre: string): Promise<CorreoCrudo> {
   const m = await simpleParser(readFileSync(ruta));
   const remitente = (m.from?.value?.[0]?.address ?? '').toLowerCase();
   if (!remitente) throw new Error('correo sin remitente'); // un archivo dañado no da error: sale vacío
+  const html = typeof m.html === 'string' ? m.html : '';
+  const texto = m.text ?? sinEtiquetas(html);
   return {
     idMensaje: m.messageId ?? nombre,
     destinatarios: destinatariosEml(m),
     remitente,
     asunto: m.subject ?? '',
     fecha: (m.date ?? new Date()).toISOString(),
-    texto: m.text ?? (typeof m.html === 'string' ? m.html.replace(/<[^>]+>/g, ' ') : ''),
+    texto,
+    enlaces: enlacesDe(html, texto),
   };
 }
 
@@ -37,13 +48,16 @@ function leerJson(j: any, idRespaldo: string): CorreoCrudo {
   const cuando = j.date ?? j.fecha;
   const fecha = cuando ? fechaCorreo(String(cuando)) : new Date().toISOString();
   if (!fecha) throw new Error('fecha que no se entiende');
+  const html = String(j.html ?? '');
+  const texto = String(j.text ?? j.body ?? j.cuerpo ?? sinEtiquetas(html));
   return {
     idMensaje: String(j.id ?? j.idMensaje ?? idRespaldo),
     destinatarios: direcciones(j.to ?? j.para ?? j.destinatario ?? j.destinatarios),
     remitente: String(j.from ?? j.remitente ?? '').toLowerCase(),
     asunto: String(j.subject ?? j.asunto ?? ''),
     fecha,
-    texto: String(j.text ?? j.body ?? j.cuerpo ?? ''),
+    texto,
+    enlaces: enlacesDe(html || texto, texto),
   };
 }
 

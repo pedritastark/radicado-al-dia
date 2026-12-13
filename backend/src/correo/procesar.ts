@@ -7,6 +7,8 @@ import { leerCarpeta, type CorreoCrudo } from './leer.js';
 import { verificarRemitente } from './verificar.js';
 import { clasificarCorreo, type TipoCorreo } from './clasificar.js';
 import { extraer } from './extraer.js';
+import { enlaceNotificacion, enlacePrincipal, enlaceSala } from './enlaces.js';
+import { datosOriginales } from './reenvio.js';
 import { asegurarProceso } from '../servicios/procesos.js';
 import { guardarAudiencia, guardarEvento } from '../servicios/novedades.js';
 
@@ -46,9 +48,11 @@ async function procesarCorreo(usuarioId: string, c: CorreoCrudo, r: ResumenCorre
     return;
   }
   r.oficiales++;
-  const tipo = clasificarCorreo(c);
+  const original = datosOriginales(c);
+  const tipo = clasificarCorreo({ ...c, ...original });
   r.porTipo[tipo] = (r.porTipo[tipo] ?? 0) + 1;
-  const x = extraer(c.texto, c.asunto);
+  const x = extraer(c);
+  const enlace = enlacePrincipal(c.enlaces);
   const radicado = x.radicados[0] ?? null;
   if (radicado) asegurarProceso(usuarioId, radicado, 'correo');
 
@@ -64,20 +68,23 @@ async function procesarCorreo(usuarioId: string, c: CorreoCrudo, r: ResumenCorre
       nuevoId(), usuarioId, radicado,
       tipo === 'expediente_onedrive' ? 'onedrive' : tipo === 'acceso_samai' ? 'samai' : 'sgde',
       v.despacho, v.codigoDespacho ?? info?.codigoDespacho ?? null, v.dominio, v.enDirectorio ? 1 : 0,
-      c.fecha, x.vence, x.enlaces[0] ?? null, x.claveRecibida ? 1 : 0, asociacion, c.idMensaje,
+      c.fecha, x.vence, enlace, x.claveRecibida ? 1 : 0, asociacion, c.idMensaje,
     );
-    if (radicado) novedadDeCorreo(usuarioId, radicado, c, 'Expediente compartido', 'otro', x.enlaces[0]);
-  } else if (tipo === 'citacion_audiencia' && radicado && x.fechaHora) {
-    guardarAudiencia(usuarioId, { radicado, fechaHora: x.fechaHora, tipo: tipoAudiencia(c.asunto), enlace: x.enlaces[0] ?? null, fuente: 'correo', idExterno: c.idMensaje });
-    novedadDeCorreo(usuarioId, radicado, c, 'Citación a audiencia', 'audiencia', x.enlaces[0]);
+    if (radicado) novedadDeCorreo(usuarioId, radicado, c, 'Expediente compartido', 'otro', enlace);
+  } else if (tipo === 'citacion_audiencia' && radicado) {
+    const sala = enlaceSala(c.enlaces);
+    // Sin fecha y hora claras no va a la agenda, pero el aviso no se pierde.
+    if (x.fechaHora) guardarAudiencia(usuarioId, { radicado, fechaHora: x.fechaHora, tipo: tipoAudiencia(c.asunto), enlace: sala, fuente: 'correo', idExterno: c.idMensaje });
+    novedadDeCorreo(usuarioId, radicado, c, 'Citación a audiencia', 'audiencia', sala ?? enlaceNotificacion(c.enlaces, radicado));
   } else if (tipo === 'acuse_memorial' && radicado) {
     db.prepare(`INSERT INTO solicitudes (id, usuario_id, radicado, numero, etapa, fechas, fuente, actualizado)
       VALUES (?,?,?,?,?,?,?,?)`).run(nuevoId(), usuarioId, radicado, x.numeroSolicitud, 'recibida',
       JSON.stringify({ recibida: diaBogota(c.fecha) }), 'correo', ahora());
   } else if (radicado && tipo.startsWith('notificacion')) {
     guardarEvento(usuarioId, {
-      radicado, fuente: 'correo', idExterno: c.idMensaje, tipo: tituloNotificacion(tipo, c),
-      fecha: diaBogota(c.fecha), urlFuente: x.enlaces[0] ?? null, forzarCategoria: 'estado_notificacion',
+      radicado, fuente: 'correo', idExterno: x.numeroNotificacion ? `${radicado}#${x.numeroNotificacion}` : c.idMensaje,
+      tipo: tituloNotificacion(tipo, original.asunto, x.actoNotificado),
+      fecha: diaBogota(original.fecha), urlFuente: enlaceNotificacion(c.enlaces, radicado), forzarCategoria: 'estado_notificacion',
       notificadoAUsted: true,
     });
   }
@@ -85,10 +92,10 @@ async function procesarCorreo(usuarioId: string, c: CorreoCrudo, r: ResumenCorre
 }
 
 // Lo que llegó hace más de 7 días entra como visto, igual que el historial de las demás fuentes.
-function novedadDeCorreo(usuarioId: string, radicado: string, c: CorreoCrudo, tipo: string, forzarCategoria: CategoriaEvento, enlace?: string) {
+function novedadDeCorreo(usuarioId: string, radicado: string, c: CorreoCrudo, tipo: string, forzarCategoria: CategoriaEvento, enlace: string | null) {
   const fecha = diaBogota(c.fecha);
   guardarEvento(usuarioId, {
-    radicado, fuente: 'correo', idExterno: c.idMensaje, tipo, fecha, urlFuente: enlace ?? null, forzarCategoria,
+    radicado, fuente: 'correo', idExterno: c.idMensaje, tipo, fecha, urlFuente: enlace, forzarCategoria,
     notificadoAUsted: true, visto: fecha < sumarDias(hoyBogota(), -7),
   });
 }
@@ -104,9 +111,11 @@ const AUDIENCIAS: [RegExp, string][] = [
   [/remate/i, 'Audiencia de remate'],
 ];
 const tipoAudiencia = (asunto: string) => AUDIENCIAS.find(([re]) => re.test(asunto))?.[1] ?? 'Audiencia';
-function tituloNotificacion(tipo: TipoCorreo, c: CorreoCrudo) {
-  // SIUGJ está fuera del alcance del reto: su notificación se muestra como un correo del despacho, sin nombrar el sistema.
-  const sistema = tipo === 'notificacion_samai' ? 'SAMAI' : tipo === 'notificacion_tyba' ? 'Justicia XXI' : null;
-  const que = c.asunto.match(/\b(auto|sentencia|providencia|fallo|estado|traslado)\b/i)?.[0].toLowerCase();
+// SIUGJ está fuera del alcance del reto: su notificación se muestra como un correo del despacho, sin nombrar el sistema.
+const SISTEMAS: Partial<Record<TipoCorreo, string>> = { notificacion_samai: 'SAMAI', notificacion_tyba: 'Justicia XXI', notificacion_despacho: 'despacho' };
+const ACTO = /\b(auto|sentencia|providencia|fallo|estado|traslado)\b/i;
+function tituloNotificacion(tipo: TipoCorreo, asunto: string, actoNotificado: string) {
+  const sistema = SISTEMAS[tipo];
+  const que = (asunto.match(ACTO) ?? actoNotificado.match(ACTO))?.[0].toLowerCase();
   return `Notificación${que ? ` de ${que}` : ''} por correo${sistema ? ` (${sistema})` : ''}`;
 }

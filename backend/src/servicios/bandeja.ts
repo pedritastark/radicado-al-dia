@@ -128,6 +128,8 @@ function novedadesB(usuarioId: string, reservados: Set<string>) {
     }
     const enlaces = g.flatMap((x) => (x.documentos ? JSON.parse(x.documentos) as string[] : []));
     const termino = e.termino_registrado ? JSON.parse(e.termino_registrado) : null;
+    // Se envía aparte: si el aviso se unió a la actuación oficial, "url" es la de esa fuente.
+    const enlaceCorreo = g.find((x) => x.fuente === 'correo' && x.categoria === 'estado_notificacion' && x.url_fuente)?.url_fuente as string | undefined;
     const otras = [...new Set(g.slice(1).map((x) => FUENTES[x.fuente as Fuente]))].filter((f) => f !== base.fuente) as FuenteB[];
     return {
       ...base,
@@ -135,6 +137,7 @@ function novedadesB(usuarioId: string, reservados: Set<string>) {
       titulo: e.titulo as string,
       resumen: e.titulo as string, // el tipo tal como lo registró la fuente; la anotación no se guarda
       ...(termino && { terminoRegistrado: { inicio: termino.inicio, fin: termino.fin, nota: 'Registrado por el despacho' } }),
+      ...(enlaceCorreo && { enlaceCorreo }),
       ...(otras.length && { tambienEn: otras }),
       ...((enlaces.length || g.some((x) => x.tiene_documentos)) && {
         documento: { nombre: 'Documento de la actuación', estado: 'enlace' as const, origen: FUENTES[(g.find((x) => x.documentos) ?? e).fuente as Fuente], url: enlaces[0] ?? base.url, enlaces },

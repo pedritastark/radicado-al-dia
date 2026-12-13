@@ -632,12 +632,13 @@ export function AccionesNovedad({ n }: { n: Novedad }) {
   const { irA, nuevaTarea } = useBandeja();
   const doc = n.documento;
   const enlaceDoc = doc ? doc.enlaces[0] || doc.url || URL_FUENTE[doc.origen] : undefined;
-  const enlace = n.fuente === "Correo inscrito" ? undefined : n.url || URL_FUENTE[n.fuente];
+  // Si la novedad llegó por correo, el enlace es el del proceso que trae la notificación (PR #3).
+  const enlace = n.fuente === "Correo inscrito" ? n.enlaceCorreo : n.url || URL_FUENTE[n.fuente];
   return (
     <>
       {enlace && (
-        <a href={enlace} target="_blank" rel="noreferrer" title={`Ver en ${nombreFuente(n.fuente)}`} className={boton({ size: "sm" })}>
-          <ExternalLink /> Ver
+        <a href={enlace} target="_blank" rel="noreferrer" title={n.fuente === "Correo inscrito" ? "Abrir enlace del correo" : `Ver en ${nombreFuente(n.fuente)}`} className={boton({ size: "sm" })}>
+          <ExternalLink /> {n.fuente === "Correo inscrito" ? "Abrir enlace del correo" : "Ver"}
         </a>
       )}
       {enlaceDoc && (
