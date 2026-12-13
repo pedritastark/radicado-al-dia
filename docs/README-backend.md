@@ -127,8 +127,11 @@ interface Proceso {
     enlace?: string;         // enlace del expediente que llegó en ese correo
   };
   solicitudAcceso: string | null;  // cuándo confirmó el abogado que pidió un nuevo acceso
+  estadoProcesal?: "tramite" | "despacho" | "ejecucion" | "alerta" | "terminado"; // opcional, ver abajo
 }
 ```
+
+**`estadoProcesal`** (opcional) alimenta la torta "Estado de tus procesos" del Resumen. Si no llega, el front lo deduce del **nombre** de la última actuación de cada proceso (`titulo` de sus novedades, sin contar "Expediente compartido"), con las reglas de `web/src/lib/estado-procesal.ts`: "Al despacho…" → `despacho`; mandamiento de pago, embargo, liquidación… → `ejecucion`; suspensión, requerimiento, art. 317… → `alerta`; archivo, devolución a entidad de origen, remisión a la Corte Constitucional… → `terminado`; cualquier otra → `tramite`. Un proceso sin actuaciones sale como "Sin actuaciones". Si el back lo calcula (con el historial completo, no solo lo que llega a la bandeja), ese valor manda. Nunca se deduce de la anotación.
 
 **No se envían demandante ni demandado**: traen nombres de personas y el reto solo permite metadatos.
 
