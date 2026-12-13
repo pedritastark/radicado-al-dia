@@ -49,8 +49,9 @@ export function Resumen() {
       <h1 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{cap(fechaLarga(ahora().toISOString(), false))}</h1>
 
       {/* Calendario + indicadores */}
-      <div className="grid shrink-0 gap-4 lg:grid-cols-12">
-        <div className="lg:col-span-7">
+      {/* En el celular solo el estado de los procesos y lo urgente. */}
+      <div className="grid shrink-0 grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="hidden min-w-0 lg:col-span-7 lg:block">
           <Panel
             titulo="Audiencias"
             nota={dia ? cap(fechaLarga(`${dia}T12:00:00-05:00`, false)) : "próximos 7 días"}
@@ -80,13 +81,14 @@ export function Resumen() {
           </Panel>
         </div>
 
-        <div className="lg:col-span-5">
+        <div className="min-w-0 lg:col-span-5">
           <TortaEstados procesos={procesos} novedades={todas} onVer={() => irA("procesos")} />
         </div>
       </div>
 
       {/* Tres tarjetas: novedades, lo de hoy (incluye los accesos en riesgo) y memoriales */}
-      <div className="grid gap-4 lg:min-h-[260px] lg:flex-1 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:min-h-[260px] lg:flex-1 lg:grid-cols-3">
+        <div className="hidden lg:contents">
         <Tarjeta titulo="Novedades de mis procesos" n={novedades.length} ver="Ver todas" onVer={() => irA("novedades")} vacio="Estás al día: no hay novedades sin revisar.">
           {novedades.map((n) => {
             const p = procesoPorId(n.procesoId);
@@ -104,9 +106,11 @@ export function Resumen() {
             );
           })}
         </Tarjeta>
+        </div>
 
         <LoDeHoy />
 
+        <div className="hidden lg:contents">
         <Tarjeta titulo="Memoriales en trámite" n={memoriales.length} ver="Ver memoriales" onVer={() => irA("solicitudes")} vacio="No hay memoriales en trámite." lista="divide-y">
           {memoriales.map((s) => {
             const p = procesoPorId(s.procesoId);
@@ -142,6 +146,7 @@ export function Resumen() {
             );
           })}
         </Tarjeta>
+        </div>
       </div>
 
     </div>

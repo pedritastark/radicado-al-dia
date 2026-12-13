@@ -189,11 +189,11 @@ function AccionesAudiencia({ a, p }: { a: Audiencia; p: Proceso }) {
     <>
       {sala && (
         <a href={sala} target="_blank" rel="noreferrer" className={boton({ size: "sm" })}>
-          <Video /> Entrar a la sala virtual
+          <Video /> Entrar a la sala<span className="hidden sm:inline"> virtual</span>
         </a>
       )}
       <Button variant="outline" size="sm" onClick={() => descargarIcs(a.tipo, a.fecha, p)}>
-        <CalendarPlus /> Agregar a mi calendario
+        <CalendarPlus /> <span className="sm:hidden">Calendario</span><span className="hidden sm:inline">Agregar a mi calendario</span>
       </Button>
     </>
   );
@@ -220,14 +220,14 @@ function FichaAudiencia({ a, p }: { a: Audiencia; p: Proceso }) {
     <div className="overflow-hidden rounded-xl border">
       <div className="flex items-stretch">
         {/* Hoja de calendario */}
-        <div className="flex w-24 shrink-0 flex-col items-center justify-center border-r bg-muted/40 py-4">
+        <div className="flex w-20 shrink-0 flex-col items-center justify-center border-r bg-muted/40 py-2.5 sm:w-24 sm:py-4">
           <span className="text-xs font-semibold uppercase tracking-wider text-primary">{mes}</span>
-          <span className="text-4xl leading-none font-semibold tracking-tight tabular-nums">{numero}</span>
+          <span className="text-3xl leading-none font-semibold tracking-tight tabular-nums sm:text-4xl">{numero}</span>
           <span className="mt-1 text-xs text-muted-foreground first-letter:uppercase">{diaSemana}</span>
         </div>
-        <div className="flex min-w-0 flex-1 flex-col justify-center gap-2 px-5 py-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-2xl font-semibold tracking-tight tabular-nums">{hora(a.fecha)}</span>
+        <div className="flex min-w-0 flex-1 flex-col justify-center gap-1.5 px-4 py-2.5 sm:gap-2 sm:px-5 sm:py-4">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="text-xl sm:text-2xl font-semibold tracking-tight tabular-nums">{hora(a.fecha)}</span>
             {pasada ? <Pill texto={falta} tono="gris" /> : <Pill texto={falta} tono={tonoUrgencia(dias)} />}
           </div>
           <p className="flex items-center gap-2 text-sm">
@@ -247,16 +247,17 @@ function FichaAudiencia({ a, p }: { a: Audiencia; p: Proceso }) {
         </div>
       </div>
       <dl className="grid grid-cols-2 gap-px border-t bg-border sm:grid-cols-[1.6fr_1.3fr_0.8fr_1.3fr]">
-        {datos.map(([k, v]) => (
-          <div key={k} className="min-w-0 bg-card px-4 py-2.5">
+        {datos.map(([k, v], i) => (
+          // En el celular solo proceso y jurisdicción: ciudad y fuente se ven en el proceso.
+          <div key={k} className={`min-w-0 bg-card px-4 py-2 sm:py-2.5 ${i > 1 ? "hidden sm:block" : ""}`}>
             <dt className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{k}</dt>
-            <dd className="mt-0.5 line-clamp-2 text-sm leading-snug" title={typeof v === "string" ? v : undefined}>
+            <dd className="mt-0.5 line-clamp-1 text-sm leading-snug sm:line-clamp-2" title={typeof v === "string" ? v : undefined}>
               {v}
             </dd>
           </div>
         ))}
       </dl>
-      <div className="border-t px-4 py-3">
+      <div className="border-t px-4 py-2.5 sm:py-3">
         <Acceso key={`acceso-${p.id}`} proceso={p} compacto />
       </div>
     </div>
@@ -270,11 +271,13 @@ function AvisoRiesgo({ a, p }: { a: Audiencia; p: Proceso }) {
   if (!r || r.audiencia.id !== a.id) return null;
   const que = r.motivo === "sin_acceso" ? "No tienes acceso al expediente" : r.motivo === "vencido" ? `El acceso al expediente venció el ${diaMes(r.vence!)}` : `El acceso al expediente vence el ${diaMes(r.vence!)}, antes de esta audiencia`;
   return (
-    <div className={`mx-6 mt-4 flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm ${p.solicitudAcceso ? "border-amber-200 bg-amber-50 text-amber-900" : "border-red-200 bg-red-50 text-red-900"}`}>
+    <div className={`mx-4 mt-3 flex items-start gap-2.5 rounded-lg border px-3 py-2 text-sm sm:mx-6 sm:mt-4 sm:px-3.5 sm:py-2.5 ${p.solicitudAcceso ? "border-amber-200 bg-amber-50 text-amber-900" : "border-red-200 bg-red-50 text-red-900"}`}>
       <ShieldAlert className="mt-0.5 size-4 shrink-0" />
       <span>
         <b className="font-semibold">{que}.</b>{" "}
-        {p.solicitudAcceso ? `Ya lo pediste el ${diaMes(p.solicitudAcceso)}: te avisamos cuando llegue el enlace.` : "Pídelo con tiempo para preparar la audiencia: el botón está abajo, en el acceso."}
+        <span className={p.solicitudAcceso ? "" : "hidden sm:inline"}>
+          {p.solicitudAcceso ? `Ya lo pediste el ${diaMes(p.solicitudAcceso)}: te avisamos cuando llegue el enlace.` : "Pídelo con tiempo para preparar la audiencia: el botón está abajo, en el acceso."}
+        </span>
       </span>
     </div>
   );
@@ -289,10 +292,10 @@ export function ModalAudiencia({ a, p, cerrar }: { a: Audiencia; p: Proceso; cer
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/20 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 supports-backdrop-filter:backdrop-blur-xs" />
         <Dialog.Popup className="fixed top-1/2 left-1/2 z-50 flex max-h-[92dvh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-y-auto rounded-xl border bg-popover shadow-xl transition duration-150 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0">
-          <div className="flex items-start justify-between gap-4 px-6 pt-5">
+          <div className="flex items-start justify-between gap-4 px-4 pt-4 sm:px-6 sm:pt-5">
             <div className="min-w-0">
               <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Audiencia</p>
-              <Dialog.Title className="mt-1 text-xl font-semibold tracking-tight text-balance">{a.tipo}</Dialog.Title>
+              <Dialog.Title className="mt-1 text-lg leading-snug sm:text-xl font-semibold tracking-tight text-balance">{a.tipo}</Dialog.Title>
               <Dialog.Description render={<div />} className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
                 <span className="text-foreground">{p.despacho}</span>
                 <span aria-hidden>·</span>
@@ -315,18 +318,19 @@ export function ModalAudiencia({ a, p, cerrar }: { a: Audiencia; p: Proceso; cer
             </Dialog.Close>
           </div>
           <AvisoRiesgo a={a} p={p} />
-          <div className="px-6 pt-4">
+          <div className="px-4 pt-3 sm:px-6 sm:pt-4">
             <FichaAudiencia a={a} p={p} />
           </div>
-          <div className="flex flex-wrap items-center gap-2 px-6 pt-4">
+          <div className="flex flex-wrap items-center gap-2 px-4 pt-3 sm:px-6 sm:pt-4">
             <AccionesAudiencia a={a} p={p} />
             <Button variant="ghost" size="sm" className="ml-auto" onClick={() => irA("procesos", { tipo: "proceso", id: p.id })}>
               Ver proceso
             </Button>
           </div>
-          <p className="mx-6 mt-4 mb-5 flex gap-2 border-t pt-3 text-xs text-muted-foreground">
+          <p className="mx-4 mt-3 mb-4 flex gap-2 border-t pt-2.5 text-xs text-muted-foreground sm:mx-6 sm:mt-4 sm:mb-5 sm:pt-3">
             <Info className="mt-px size-3.5 shrink-0" />
-            Solo guardamos metadatos. El contenido del expediente permanece en la fuente oficial. Este aviso es informativo y no reemplaza la notificación judicial.
+            <span className="hidden sm:inline">Solo guardamos metadatos. El contenido del expediente permanece en la fuente oficial. Este aviso es informativo y no reemplaza la notificación judicial.</span>
+            <span className="sm:hidden">Aviso informativo: no reemplaza la notificación judicial.</span>
           </p>
         </Dialog.Popup>
       </Dialog.Portal>

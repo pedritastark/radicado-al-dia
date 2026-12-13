@@ -49,12 +49,12 @@ export function TortaEstados({ procesos, novedades, onVer }: { procesos: Proceso
         </button>
       </div>
 
-      <div className="flex min-h-0 flex-1 items-center gap-5 px-4 py-3">
+      <div className="flex min-h-0 flex-1 items-center gap-3 px-3 py-3 sm:gap-5 sm:px-4">
         {/* Torta (anillo) */}
         <div className="relative shrink-0">
           <svg
             viewBox="0 0 160 160"
-            className="size-[150px] -rotate-90"
+            className="size-[112px] -rotate-90 sm:size-[150px]"
             role="img"
             aria-label={`Estado de ${total} procesos: ${datos.map((d) => `${ESTADOS_PROCESALES[d.k].corto} ${d.n}`).join(", ")}`}
           >
@@ -108,7 +108,7 @@ export function TortaEstados({ procesos, novedades, onVer }: { procesos: Proceso
                 <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: COLOR[d.k] }} />
                 <span className="min-w-0 flex-1 truncate">{ESTADOS_PROCESALES[d.k].corto}</span>
                 <span className="font-medium tabular-nums">{d.n}</span>
-                <span className="w-9 text-right text-xs tabular-nums text-muted-foreground">{pct(d.n)} %</span>
+                <span className="hidden w-9 text-right text-xs tabular-nums text-muted-foreground sm:inline">{pct(d.n)} %</span>
               </button>
             </li>
           ))}
@@ -116,7 +116,7 @@ export function TortaEstados({ procesos, novedades, onVer }: { procesos: Proceso
       </div>
 
       {/* Detalle de la categoría en foco */}
-      <p className="min-h-[3.25rem] border-t px-4 py-2 text-xs leading-snug text-muted-foreground">
+      <p className={`min-h-[3.25rem] border-t px-4 py-2 text-xs leading-snug text-muted-foreground ${foco ? "" : "hidden sm:block"}`}>
         {foco ? (
           <>
             <span className="font-medium text-foreground">{ESTADOS_PROCESALES[foco.k].nombre}.</span> {ESTADOS_PROCESALES[foco.k].incluye}
