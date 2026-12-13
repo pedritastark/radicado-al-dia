@@ -2,3 +2,5 @@ node_modules/
 data/app.db*
 .env
 dist/
+data/jurado.db*
+data/demo-jurado.db-*

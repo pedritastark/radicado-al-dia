@@ -1,9 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import { db, nuevoId, registrar } from '../db/index.js';
 import { hoyBogota } from '../domain/fechas.js';
+import { parsear } from '../domain/radicado.js';
 import { AVISO_LEGAL } from '../domain/tipos.js';
 import { ingresar, requiereSesion } from './auth.js';
 import { agregarProceso } from './bandeja.js';
+import { avisoTope, modoJurado, puedeAgregar, sembrarCuenta } from '../servicios/jurado.js';
 import { actualizadoHacePoco, iniciarCorrida } from '../servicios/sync.js';
 import { resumen } from '../servicios/resumen.js';
 import { tablero } from '../servicios/tablero.js';
@@ -19,7 +21,8 @@ export async function rutas(app: FastifyInstance) {
   app.post<{ Body: { correo: string; cedula?: string; nombre?: string } }>('/api/ingreso', async (req, rep) => {
     if (!req.body?.correo) return rep.code(400).send({ error: 'Falta el correo' });
     const sesion = await ingresar(req.body.correo, req.body.cedula, req.body.nombre);
-    if (!actualizadoHacePoco(sesion.usuario.id)) iniciarCorrida(sesion.usuario.id, 'ingreso');
+    sembrarCuenta(sesion.usuario.id);
+    if (!modoJurado && !actualizadoHacePoco(sesion.usuario.id)) iniciarCorrida(sesion.usuario.id, 'ingreso');
     return sesion;
   });
 
@@ -59,6 +62,9 @@ export async function rutas(app: FastifyInstance) {
       const vence = req.body?.vence ?? null;
       if (enlace && !/^https:\/\/\S+$/.test(enlace)) return rep.code(400).send({ error: 'El enlace debe empezar por https://' });
       if (vence !== null && !/^\d{4}-\d{2}-\d{2}$/.test(vence)) return rep.code(400).send({ error: 'Fecha de vencimiento no válida' });
+      const info = parsear(String(req.body?.radicado ?? ''));
+      const yaEsta = info && db.prepare('SELECT 1 FROM procesos WHERE usuario_id = ? AND radicado = ?').get(req.usuarioId, info.radicado);
+      if (info && !yaEsta && !puedeAgregar(req.usuarioId)) return rep.code(429).send({ error: avisoTope });
       const p = agregarProceso(req.usuarioId, String(req.body?.radicado ?? ''));
       if (!p) return rep.code(400).send({ error: 'El radicado debe tener 23 dígitos' });
       if (enlace) {

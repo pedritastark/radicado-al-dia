@@ -6,3 +6,5 @@ node_modules/
 *.tsbuildinfo
 __pycache__/
 .venv/
+
+.jurado-logs/

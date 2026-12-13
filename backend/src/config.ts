@@ -29,6 +29,15 @@ export const config = {
 
   // API pública de la CPNU, según el manual técnico de Shelly.
   // Según ese manual, la CPNU bloquea ráfagas y puede exigir IP colombiana.
+  // Demo para el jurado: cada correo nuevo nace con una copia de la cuenta semilla; no hay revisiones automáticas
+  // (ni al ingresar ni por horario) para no gastar créditos; agregar un proceso sí consulta en vivo, con tope.
+  jurado: {
+    activo: process.env.DEMO_JURADO === '1',
+    semilla: (process.env.DEMO_SEMILLA ?? 'abogada.demo@ejemplo.co').toLowerCase(),
+    maxProcesosNuevos: Number(process.env.DEMO_MAX_PROCESOS ?? 5),
+    minutosEntreRevisiones: Number(process.env.DEMO_MINUTOS_REVISION ?? 10),
+  },
+
   cpnuDirecta: {
     activa: process.env.CPNU_DIRECTA !== 'false',
     baseUrl: 'https://consultaprocesos.ramajudicial.gov.co:448/api/v2',

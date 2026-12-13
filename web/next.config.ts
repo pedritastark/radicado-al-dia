@@ -1,7 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Con NEXT_PUBLIC_API_URL vacío, el front llama a /api en su mismo dominio y Next se lo pasa al backend local.
+  // Así una sola URL pública (por ejemplo, un túnel) sirve la app sin exponer el backend.
+  async rewrites() {
+    return [{ source: "/api/:ruta*", destination: `${process.env.API_INTERNA ?? "http://localhost:3001"}/api/:ruta*` }];
+  },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

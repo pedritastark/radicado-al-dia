@@ -9,6 +9,7 @@ import { actualizadoHacePoco, iniciarCorrida } from '../servicios/sync.js';
 import { borradorPedirAcceso } from '../servicios/borrador.js';
 import { config } from '../config.js';
 import { avisoDePrueba, enviarAvisosNuevos, guardarSuscripcion, pushActivo, quitarSuscripcion } from '../servicios/avisos.js';
+import { avisoEspera, avisoTope, modoJurado, puedeAgregar, puedeRevisar, sembrarCuenta } from '../servicios/jurado.js';
 import { ESTADOS_TAREA, TIPOS_TAREA, bandeja, corridasB, marcarNovedad, procesosB } from '../servicios/bandeja.js';
 
 // Rutas del front del equipo (formato en README.md).
@@ -18,7 +19,8 @@ export async function rutasBandeja(app: FastifyInstance) {
     const correo = req.body?.correo?.trim() ?? '';
     if (!/^\S+@\S+\.\S+$/.test(correo)) return rep.code(400).send({ error: 'Escriba un correo válido' });
     const { token, usuario } = await ingresar(correo);
-    if (!actualizadoHacePoco(usuario.id)) iniciarCorrida(usuario.id, 'ingreso');
+    sembrarCuenta(usuario.id);
+    if (!modoJurado && !actualizadoHacePoco(usuario.id)) iniciarCorrida(usuario.id, 'ingreso');
     return { ok: true, sesion: token, usuario: { nombre: usuario.nombre ?? '', correo: usuario.correo, tarjeta: null } };
   });
 
@@ -147,7 +149,8 @@ export async function rutasBandeja(app: FastifyInstance) {
       return { ok: true };
     });
 
-    priv.post<{ Body: { modo?: string } | undefined }>('/api/corridas', async (req) => {
+    priv.post<{ Body: { modo?: string } | undefined }>('/api/corridas', async (req, rep) => {
+      if (!puedeRevisar(req.usuarioId)) return rep.code(429).send({ error: avisoEspera });
       iniciarCorrida(req.usuarioId, 'manual');
       return corridasB(req.usuarioId)[0];
     });

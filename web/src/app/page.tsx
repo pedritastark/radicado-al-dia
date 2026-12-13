@@ -109,6 +109,14 @@ export default function LoginPage() {
                 </Button>
               </form>
 
+              {process.env.NEXT_PUBLIC_DEMO_JURADO === "1" && (
+                <p className="mt-4 rounded-md bg-muted px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
+                  <span className="font-medium text-foreground">Demo para el jurado:</span> entra con tu propio correo. Tu
+                  cuenta se crea con 22 procesos de ejemplo y puedes agregar hasta 5 radicados reales, que se consultan en
+                  vivo en las fuentes oficiales.
+                </p>
+              )}
+
               <div className="mt-10 flex gap-3 border-t pt-6 text-xs leading-relaxed text-muted-foreground">
                 <Lock className="mt-0.5 size-3.5 shrink-0" />
                 <p>
