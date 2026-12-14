@@ -197,11 +197,17 @@ interface Solicitud {
   historial: (string | null)[];    // historial[i] = fecha en que llegó a ETAPAS[i]
   canal: Fuente;                   // fuente que la registró
   inferida: boolean;               // la etapa se dedujo de otra actuación, no la informó la fuente
+  decisionesPosteriores?: { nombre: string; fecha: string; enlace?: string }[]; // opcional, máx. 3
 }
 ```
 
 - **`historial` puede traer `null`** en cualquier posición menos la última, si la fuente no registró esa etapa. Usa `primeraFecha(s)` y `ultimaFecha(s)` de `data.ts`, nunca `historial[0]` ni `historial.at(-1)`.
 - Las etapas solo se conocen en los procesos de SAMAI y del Consejo de Estado: `tieneEtapas(proceso)`.
+- **`decisionesPosteriores`** (opcional): autos, sentencias y fallos (categoría `providencia` de `domain/clasificar.ts`) registrados **después** del memorial y **antes del siguiente** memorial, en la misma instancia; como máximo 3, de la más cercana a la más lejana. `nombre` es el tipo de actuación, `fecha` va en ISO como `historial` y `enlace` es el PDF oficial o la consulta de la fuente. Ausente = no hubo con qué ubicar el memorial; `[]` = se buscó y no hay. Es informativo: no afirma que la decisión resolvió el memorial. Idea tomada de VIGILO (MIT).
+  - "Después" es por **orden de registro** (`eventos.consecutivo`: `consActuacion` en la CPNU, `sequence` en SAMAI; `eventos.instancia` dice dónde corre ese consecutivo), no por fecha: un memorial puede registrarse hasta 33 días tarde. Por eso una decisión puede mostrar una fecha anterior a la del memorial.
+  - Así se ubican los memoriales de SAMAI (`solicitudes.id_origen` = su actuación). "Memoriales al despacho" no abre un memorial nuevo.
+  - Los que no salen de una actuación (acuse por correo, Consejo de Estado simulado, registrados a mano) no tienen consecutivo: se usa su primera fecha y las decisiones con fecha igual o posterior, hasta la primera fecha del siguiente memorial de ese tipo del proceso. La misma decisión desde dos fuentes se muestra una vez.
+  - Actuaciones guardadas antes de esta versión no tienen consecutivo: SAMAI lo completa en la siguiente revisión; mientras tanto se ordena por fecha.
 - En SAMAI aparecen los memoriales de **todas las partes**. Solo se puede decir "lo radicaste tú" cuando `canal` es `"Correo inscrito"` (llegó el acuse).
 
 ### 3.5 `Audiencia`

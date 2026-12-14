@@ -94,7 +94,10 @@ async function consultarUno(p: Proceso): Promise<ResultadoConsulta> {
 
   // Un radicado puede estar en dos sistemas (el viejo y el nuevo): se leen todos.
   const crudas: any[] = [];
-  for (const r of registros) crudas.push(...await actuacionesDe(r.idProceso, registros.length > 1 ? new Set() : conocidas));
+  // Cada registro lleva su propio consecutivo (consActuacion): se marca de cuál viene cada actuación.
+  for (const r of registros) {
+    for (const a of await actuacionesDe(r.idProceso, registros.length > 1 ? new Set() : conocidas)) crudas.push({ ...a, _registro: r.idProceso });
+  }
   // Los enlaces se piden solo para actuaciones nuevas y recientes, para no cargar el portal.
   const desde = sumarDias(hoyBogota(), -diasConDocumentos);
   const documentos = new Map<number, string[]>();
@@ -114,6 +117,8 @@ async function consultarUno(p: Proceso): Promise<ResultadoConsulta> {
     tieneDocumentos: Boolean(a.conDocumentos),
     documentos: documentos.get(a.idRegActuacion) ?? conocidas.get(String(a.idRegActuacion)),
     terminoRegistrado: a.fechaInicial || a.fechaFinal ? { inicio: dia(a.fechaInicial), fin: dia(a.fechaFinal) } : null,
+    consecutivo: Number.isFinite(Number(a.consActuacion)) && a.consActuacion != null ? Number(a.consActuacion) : null,
+    instancia: a._registro != null ? String(a._registro) : null,
   }));
   return {
     radicado: p.radicado, estado: 'ok', actuaciones,

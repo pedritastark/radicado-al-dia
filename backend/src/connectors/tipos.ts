@@ -11,6 +11,10 @@ export interface Actuacion {
   tieneDocumentos: boolean;
   documentos?: string[]; // enlaces oficiales a los PDF, si la fuente los da
   terminoRegistrado?: { inicio: string | null; fin: string | null } | null;
+  /** Consecutivo de registro (consActuacion en la CPNU, sequence en SAMAI): el orden real, no la fecha. */
+  consecutivo?: number | null;
+  /** Dónde corre ese consecutivo: el idProceso en la CPNU, la corporación en SAMAI. */
+  instancia?: string | null;
 }
 
 export interface DatosProceso {

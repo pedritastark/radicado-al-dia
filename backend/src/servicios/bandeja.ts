@@ -8,6 +8,7 @@ import {
 } from '../domain/bandeja.js';
 import { accesos, agenda, cobertura, solicitudes, ultimaCorrida, ultimaTerminada } from './consultas.js';
 import { procesosDe } from './procesos.js';
+import { decisionesPosteriores } from './memoriales.js';
 
 // Respuesta de GET /api/bandeja, con el formato de README.md. El id de un proceso es su radicado.
 export function bandeja(usuarioId: string) {
@@ -159,7 +160,7 @@ export function marcarNovedad(usuarioId: string, id: string, cambio: { leida?: b
 
 // El mismo memorial puede venir del correo y del Consejo de Estado: con el mismo número es uno solo.
 function solicitudesB(usuarioId: string) {
-  const porClave = new Map<string, { radicado: string; numero: string | null; fechas: (string | null)[]; fuentes: Fuente[]; inferida: boolean }>();
+  const porClave = new Map<string, { radicado: string; numero: string | null; fechas: (string | null)[]; fuentes: Fuente[]; inferida: boolean; idOrigen?: string | null }>();
   for (const s of solicitudes(usuarioId)) {
     const primera = Object.values(s.fechas).sort()[0] ?? '';
     let clave = s.numero ? `${s.radicado}-${s.numero}` : `${s.radicado}-${s.fuente}-${primera}`;
@@ -168,15 +169,18 @@ function solicitudesB(usuarioId: string) {
     ETAPAS.forEach((e, i) => { const f = s.fechas[e]; if (f && (!x.fechas[i] || f < x.fechas[i]!)) x.fechas[i] = f; });
     x.fuentes.push(s.fuente);
     x.inferida ||= s.inferida;
+    x.idOrigen ||= s.idOrigen;
     porClave.set(clave, x);
   }
-  return [...porClave].map(([clave, x]) => {
+  const decisiones = decisionesPosteriores(usuarioId, [...porClave.values()].map((x) => ({ radicado: x.radicado, idOrigen: x.idOrigen ?? null, desde: x.fechas.find(Boolean)?.slice(0, 10) ?? null })));
+  return [...porClave].map(([clave, x], i) => {
     const etapa = x.fechas.reduce((m, f, i) => (f ? i : m), 0);
     const principal = x.fuentes.find((f) => f !== 'correo') ?? x.fuentes[0];
     return {
       id: `sol-${clave}`, procesoId: x.radicado, asunto: x.numero ? (/^\d/.test(x.numero) ? `Solicitud ${x.numero}` : x.numero) : 'Memorial', etapa,
       historial: x.fechas.slice(0, etapa + 1).map((f) => (f ? fechaIso(f) : null)), // null = la fuente no registró esa etapa
       canal: FUENTES[principal], inferida: x.inferida,
+      ...(decisiones[i] && { decisionesPosteriores: decisiones[i] }), // opcional: ausente si no hay con qué ubicar el memorial
     };
   });
 }

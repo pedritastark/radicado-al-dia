@@ -25,6 +25,8 @@ export const cromaSamai: ConectorNovedades = {
           anotacion: a.note ?? null,
           urlFuente: urlProceso,
           tieneDocumentos: Number(a.attachments ?? 0) > 0,
+          consecutivo: a.sequence != null && Number.isFinite(Number(a.sequence)) ? Number(a.sequence) : null,
+          instancia: String(d.corporacion ?? ''),
         }));
         salida.push({
           radicado: p.radicado,

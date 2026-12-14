@@ -53,6 +53,8 @@ CREATE TABLE IF NOT EXISTS eventos (
   archivado INTEGER NOT NULL DEFAULT 0,
   tiene_documentos INTEGER NOT NULL DEFAULT 0,
   documentos TEXT,                -- JSON con enlaces oficiales a los PDF; nunca el nombre ni el archivo
+  consecutivo INTEGER,            -- orden de registro en la fuente (consActuacion en la CPNU, sequence en SAMAI); null = la fuente no lo da
+  instancia TEXT,                 -- dónde corre ese consecutivo: idProceso en la CPNU, corporación en SAMAI
   creado TEXT NOT NULL,
   UNIQUE (usuario_id, fuente, id_externo)
 );
@@ -83,6 +85,7 @@ CREATE TABLE IF NOT EXISTS solicitudes (
   etapa TEXT NOT NULL,            -- radicada | recibida | incorporada | en_revision | tramitada
   fechas TEXT NOT NULL DEFAULT '{}',
   fuente TEXT NOT NULL,
+  id_origen TEXT,                 -- id externo de la actuación de la que salió (memoriales de SAMAI); null en los demás
   actualizado TEXT NOT NULL
 );
 
@@ -186,4 +189,7 @@ export const COLUMNAS_NUEVAS: [tabla: string, columna: string, tipo: string][] =
   ['procesos', 'destacado', 'INTEGER NOT NULL DEFAULT 0'],
   ['audiencias', 'lugar', 'TEXT'],
   ['tareas', 'tipo', 'TEXT'],
+  ['eventos', 'consecutivo', 'INTEGER'],
+  ['eventos', 'instancia', 'TEXT'],
+  ['solicitudes', 'id_origen', 'TEXT'],
 ];
