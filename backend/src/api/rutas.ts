@@ -15,6 +15,7 @@ import { asegurarProceso, filaAProceso, paraMostrar, procesosDe } from '../servi
 import { borradorPedirAcceso } from '../servicios/borrador.js';
 import { capacidades } from '../servicios/capacidades.js';
 import { descubrirSamaiPorNombre } from '../connectors/croma/apoyo.js';
+import { rutasAsistente } from './asistente.js';
 
 export async function rutas(app: FastifyInstance) {
   app.get('/api/salud', async () => ({ ok: true }));
@@ -46,6 +47,8 @@ export async function rutas(app: FastifyInstance) {
 
   app.register(async (priv) => {
     priv.addHook('preHandler', requiereSesion);
+    // Asistente del caso (IA): api/asistente.ts.
+    priv.register(rutasAsistente);
 
     // Pantalla principal: las cinco fuentes en una sola respuesta.
     priv.get('/api/tablero', async (req) => tablero(req.usuarioId));

@@ -164,3 +164,21 @@ export function getCapacidades(): Promise<Capacidades> {
     return SIN_CAPACIDADES;
   }));
 }
+
+/** Asistente del caso (POST /api/procesos/:radicado/preguntar). Solo responde con lo registrado; cada párrafo trae sus citas. */
+export interface CitaAsistente {
+  id: string;
+  tipo: string;
+  fecha: string;
+  enlace: string | null;
+}
+export interface RespuestaAsistente {
+  parrafos: { texto: string; citas: CitaAsistente[] }[];
+  fueraDeAlcance: boolean;
+  sinDatos: boolean;
+  descartados: number;
+  aviso: string;
+}
+export type TurnoAsistente = { pregunta: string; respuesta: string };
+export const preguntarAlAsistente = (radicado: string, pregunta: string, historial: TurnoAsistente[] = []) =>
+  pedir<RespuestaAsistente>("POST", `/procesos/${encodeURIComponent(radicado)}/preguntar`, { pregunta, historial });
