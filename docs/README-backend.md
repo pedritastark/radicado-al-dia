@@ -128,8 +128,17 @@ interface Proceso {
   };
   solicitudAcceso: string | null;  // cuándo confirmó el abogado que pidió un nuevo acceso
   estadoProcesal?: "tramite" | "despacho" | "ejecucion" | "alerta" | "terminado"; // opcional, ver abajo
+  hito?: {                   // opcional: en qué va el proceso, ver abajo
+    ultimaDecision?: { nombre: string; fecha: string; enlace?: string };  // fecha ISO
+    alDespacho?: { desde: string; dias: number };                          // desde ISO; días calendario
+  };
 }
 ```
+
+**`hito`** (opcional) dice en qué va el proceso con lo que la Rama ya registró, sin deducir etapas procesales. Sale de las actuaciones de la CPNU, SAMAI y la API del Consejo de Estado (no de Publicaciones ni del correo), clasificadas por su nombre con `categoriaActuacion` (`backend/src/domain/clasificar.ts`: decisión, fijación de estado, memorial, al despacho u otra; sin importar tildes, mayúsculas ni espacios repetidos). La regla está en `backend/src/domain/hitos.ts`:
+- `ultimaDecision`: el auto, sentencia o fallo más reciente, de cualquier instancia, con su nombre oficial, fecha y enlace (el PDF si la fuente lo da; si no, la página de la fuente).
+- `alDespacho`: la última actuación "Al despacho" / "Memorial al despacho" sin una decisión posterior en la misma instancia (en SAMAI, la corporación; en las demás fuentes no se sabe y cualquier decisión posterior lo cierra; una decisión del mismo día también lo cierra). `dias` son días calendario desde `desde` hasta hoy: un **conteo informativo, no un cálculo de términos**.
+- No llega en procesos con reserva ni cuando no hay ninguna de las dos cosas.
 
 **`estadoProcesal`** (opcional) alimenta la torta "Estado de tus procesos" del Resumen. Si no llega, el front lo deduce del **nombre** de la última actuación de cada proceso (`titulo` de sus novedades, sin contar "Expediente compartido"), con las reglas de `web/src/lib/estado-procesal.ts`: "Al despacho…" → `despacho`; mandamiento de pago, embargo, liquidación… → `ejecucion`; suspensión, requerimiento, art. 317… → `alerta`; archivo, devolución a entidad de origen, remisión a la Corte Constitucional… → `terminado`; cualquier otra → `tramite`. Un proceso sin actuaciones sale como "Sin actuaciones". Si el back lo calcula (con el historial completo, no solo lo que llega a la bandeja), ese valor manda. Nunca se deduce de la anotación.
 

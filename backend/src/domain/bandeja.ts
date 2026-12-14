@@ -8,6 +8,8 @@ export type EstadoAccesoB = 'vigente' | 'por_vencer' | 'vencido' | 'sin_acceso' 
 export type TipoNovedadB = 'Auto' | 'Estado' | 'Actuación' | 'Providencia' | 'Oficio' | 'Memorial' | 'Expediente compartido' | 'Citación';
 export type MedioB = 'cpnu' | 'samai' | 'pub' | 'sgde' | 'od' | 'tyba' | 'j21';
 export type EstadoMedioB = 'ok' | 'fallo' | 'pend' | 'tuyo' | 'falta' | 'na';
+// En qué va el proceso (domain/hitos.ts), con fechas ISO. "dias" es un conteo informativo, no un término.
+export type HitoB = { ultimaDecision?: { nombre: string; fecha: string; enlace?: string }; alDespacho?: { desde: string; dias: number } };
 
 export const FUENTES: Record<Fuente, FuenteB> = {
   cpnu: 'CPNU', samai: 'SAMAI', publicaciones: 'Publicaciones Procesales', correo: 'Correo inscrito', siugj: 'Correo inscrito',

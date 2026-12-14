@@ -30,6 +30,17 @@ export interface Proceso {
   solicitudAcceso: string | null;
   /** El abogado lo marcó con estrella para verlo primero. */
   destacado?: boolean;
+  /** En qué va: última decisión y si está al despacho. No llega en procesos con reserva ni sin esas actuaciones. */
+  hito?: HitoProceso;
+}
+
+/**
+ * Hitos del proceso según las actuaciones oficiales. No es una etapa procesal.
+ * `alDespacho.dias` son días calendario desde que pasó al despacho: un conteo informativo, no un término.
+ */
+export interface HitoProceso {
+  ultimaDecision?: { nombre: string; fecha: string; enlace?: string }; // fecha ISO
+  alDespacho?: { desde: string; dias: number }; // desde: ISO
 }
 
 export interface Novedad {
