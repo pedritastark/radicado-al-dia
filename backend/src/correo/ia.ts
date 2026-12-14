@@ -14,21 +14,11 @@ import type { CorreoCrudo } from './leer.js';
 export const TIPOS_CORREO_IA = ['citacion_audiencia', 'expediente_compartido', 'notificacion_providencia', 'requerimiento', 'acuse', 'otro'] as const;
 export type TipoCorreoIa = (typeof TIPOS_CORREO_IA)[number];
 
-// El título con el que la propuesta entraría a la agenda si la abogada la acepta.
-export const TIPOS_AUDIENCIA = {
-  inicial: 'Audiencia inicial',
-  instruccion_juzgamiento: 'Audiencia de instrucción y juzgamiento',
-  concentrada: 'Audiencia concentrada',
-  conciliacion: 'Audiencia de conciliación',
-  pruebas: 'Audiencia de pruebas',
-  alegaciones_fallo: 'Audiencia de alegaciones y fallo',
-  remate: 'Diligencia de remate',
-  inspeccion: 'Inspección judicial',
-  otra: 'Audiencia o diligencia',
-} as const;
-export type TipoAudiencia = keyof typeof TIPOS_AUDIENCIA;
-export const MODALIDADES = ['presencial', 'virtual', 'mixta', 'sin_informar'] as const;
-export type Modalidad = (typeof MODALIDADES)[number];
+// Tipos de audiencia y modalidades: la misma lista cerrada que la lectura de autos (domain/citaciones.ts), para que
+// una audiencia propuesta desde un correo o desde un auto entre a la agenda con el mismo título.
+export { TIPOS as TIPOS_AUDIENCIA, MODALIDADES } from '../domain/citaciones.js';
+export type { TipoCitacion as TipoAudiencia, Modalidad } from '../domain/citaciones.js';
+import { TIPOS as TIPOS_AUDIENCIA, MODALIDADES, type TipoCitacion as TipoAudiencia, type Modalidad } from '../domain/citaciones.js';
 
 // Dónde se hacen las audiencias virtuales. Un enlace de otro sitio no se propone: podría ser suplantación.
 const HOSTS_SALA = ['lifesizecloud.com', 'lifesize.com', 'teams.microsoft.com', 'teams.live.com', 'zoom.us', 'meet.google.com', 'webex.com', 'ramajudicial.gov.co', 'consejodeestado.gov.co'];

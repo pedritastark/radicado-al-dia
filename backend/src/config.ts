@@ -106,7 +106,7 @@ export const config = {
   correoDiario: {
     smtpUrl: process.env.SMTP_URL ?? '',
     remitente: process.env.CORREO_REMITENTE ?? '',
-    hora: '30 6 * * 1-5',
+    hora: '15 9 * * 1-5', // después de la revisión de las 8:30, para que el correo traiga la del día
   },
 
   programacion: {

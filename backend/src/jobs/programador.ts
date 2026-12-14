@@ -18,7 +18,7 @@ export function iniciarProgramador() {
     }, { timezone: config.programacion.zona });
   }
 
-  // Resumen diario por correo (6:30 a. m., lunes a viernes), solo a quien lo activó. Sin SMTP no se programa.
+  // Resumen diario por correo (9:15 a. m., lunes a viernes, después de la revisión de las 8:30), solo a quien lo activó. Sin SMTP no se programa.
   // Si a esa hora hay una revisión corriendo, se espera a que termine; si la de la mañana aún no corrió, el correo
   // lo dice y muestra lo de la última revisión terminada.
   if (correoDiarioDisponible()) {

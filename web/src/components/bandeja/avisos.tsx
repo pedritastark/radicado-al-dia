@@ -133,7 +133,7 @@ export function ResumenCorreo() {
       <div className="flex items-start gap-2.5">
         <Mail className={`mt-0.5 size-4 shrink-0 ${pref.resumenDiario ? "text-emerald-700" : "text-muted-foreground"}`} aria-hidden />
         <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
-          <span className="block font-medium text-foreground">Recibir el resumen diario en mi correo (6:30 a. m., días hábiles)</span>
+          <span className="block font-medium text-foreground">Recibir el resumen diario en mi correo (9:15 a. m., días hábiles)</span>
           <span id={`${id}-nota`} className="block text-muted-foreground">
             Solo a tu correo, con radicados, fechas y enlaces. Sin contenido de los procesos.
           </span>
