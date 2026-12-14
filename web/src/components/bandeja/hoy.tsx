@@ -2,12 +2,12 @@
 
 import { AlertTriangle, BellRing, CalendarClock, Clock, FolderLock, ListChecks, MessageSquareReply } from "lucide-react";
 import { diaMes, diasHasta, hora, type Proceso } from "@/lib/data";
-import { riesgoAudiencia } from "@/lib/alertas";
+import { hitoVigente, NOTA_HITO, riesgoAudiencia, textoHito, type Hito } from "@/lib/alertas";
 import { esEspera, respuestaPara } from "@/lib/estado-procesal";
 import { tituloNovedad } from "./detalle";
 import { ActivarAvisosEnlace } from "./avisos";
 import { useBandeja } from "./estado";
-import { abierta, mediodia, textoVence } from "./tareas";
+import { abierta, textoVence } from "./tareas";
 
 type Tono = "rojo" | "ambar" | "azul" | "gris";
 interface Item {
@@ -16,6 +16,8 @@ interface Item {
   icono: React.ElementType;
   texto: React.ReactNode;
   proceso: Proceso;
+  /** Rótulo del recordatorio de la fecha ("Audiencia en 3 días"), el mismo que el aviso push. */
+  hito?: string;
   accion: string;
   ir: () => void;
 }
@@ -29,6 +31,8 @@ const TONO: Record<Tono, { barra: string; icono: string }> = {
 const radCorto = (r: string) => `${r.slice(12, 16)}-${r.slice(16, 21)}`;
 const nombre = (p: Proceso) => `${p.reserva ? "Reservado" : p.clase || p.jurisdiccion} ${radCorto(p.radicado)}`;
 const DIAS_RECORDAR = 5;
+// Lo que falta una semana o tres días va en gris; el día hábil anterior y el mismo día, más arriba.
+const cerca = (h: Hito) => h === "hoy" || h === "anterior";
 
 /**
  * Urgente: una sola cola, ordenada por urgencia, con lo que pide atención del abogado.
@@ -56,6 +60,7 @@ export function LoDeHoy() {
         </>
       ),
       proceso: p,
+      hito: textoHito("audiencia", r.audiencia.fecha),
       accion: p.solicitudAcceso ? "Ver" : "Pedir acceso",
       ir: () => irA("procesos", { tipo: "proceso", id: p.id }),
     });
@@ -80,12 +85,12 @@ export function LoDeHoy() {
     });
   }
 
-  // 3. Esperas con respuesta del despacho, y tareas vencidas o para hoy.
+  // 3. Esperas con respuesta del despacho, y tareas desde 3 días antes de su fecha (la cadencia de los avisos).
   for (const t of tareas.filter(abierta)) {
     const p = procesos.find((x) => x.id === t.procesoId);
     if (!p) continue;
     const resp = esEspera(t) ? respuestaPara(t, novedades) : undefined;
-    const d = t.vence ? diasHasta(mediodia(t.vence)) : null;
+    const h = t.vence ? hitoVigente("tarea", t.vence) : null;
     if (resp)
       items.push({
         clave: `resp-${t.id}`,
@@ -100,10 +105,10 @@ export function LoDeHoy() {
         accion: "Ver tarea",
         ir: () => irA("tareas", { tipo: "tarea", id: t.id }),
       });
-    else if (d !== null && d <= 0)
+    else if (h)
       items.push({
         clave: `tarea-${t.id}`,
-        tono: d < 0 ? "rojo" : "ambar",
+        tono: h.hito === "vencido" ? "rojo" : h.hito === "hoy" ? "ambar" : "gris",
         icono: ListChecks,
         texto: (
           <>
@@ -112,42 +117,46 @@ export function LoDeHoy() {
           </>
         ),
         proceso: p,
+        hito: h.texto,
         accion: "Ver tarea",
         ir: () => irA("tareas", { tipo: "tarea", id: t.id }),
       });
   }
 
-  // 4. Audiencias de hoy y mañana.
-  for (const a of audiencias.filter((a) => diasHasta(a.fecha) >= 0 && diasHasta(a.fecha) <= 1)) {
+  // 4. Audiencias desde 7 días antes (la cadencia de los avisos). Las que tienen el acceso en riesgo ya salieron arriba.
+  for (const a of audiencias) {
+    const h = hitoVigente("audiencia", a.fecha);
     const p = procesos.find((x) => x.id === a.procesoId);
-    if (!p) continue;
+    if (!h || !p || (conRiesgo.has(p.id) && riesgoAudiencia(p, audiencias)?.audiencia.id === a.id)) continue;
     items.push({
       clave: `aud-${a.id}`,
-      tono: "azul",
+      tono: cerca(h.hito) ? "azul" : "gris",
       icono: CalendarClock,
       texto: (
         <>
-          <b>
-            {a.tipo} {diasHasta(a.fecha) === 0 ? "hoy" : "mañana"}
-          </b>{" "}
-          a las {hora(a.fecha)} <span className="text-muted-foreground">· {a.modalidad === "Sin confirmar" ? "modalidad sin confirmar" : a.modalidad.toLowerCase()}</span>
+          <b>{a.tipo}</b> el {diaMes(a.fecha)} a las {hora(a.fecha)} <span className="text-muted-foreground">· {a.modalidad === "Sin confirmar" ? "modalidad sin confirmar" : a.modalidad.toLowerCase()}</span>
         </>
       ),
       proceso: p,
+      hito: h.texto,
       accion: "Ver",
       ir: () => irA("agenda", { tipo: "audiencia", id: a.id }),
     });
   }
 
-  // 5. Accesos vencidos o por vencer que aún no pides (los que afectan una audiencia ya salieron arriba).
-  for (const p of procesos.filter((p) => !conRiesgo.has(p.id) && !p.solicitudAcceso && (p.acceso.estado === "vencido" || p.acceso.estado === "por_vencer"))) {
+  // 5. Accesos vencidos o que vencen en 7 días o menos (la cadencia de los avisos) y que aún no pides.
+  // Los que afectan una audiencia ya salieron arriba.
+  for (const p of procesos.filter((p) => !conRiesgo.has(p.id) && !p.solicitudAcceso && p.acceso.vence && p.acceso.estado !== "sin_acceso" && p.acceso.estado !== "sin_vencimiento")) {
     const vencido = p.acceso.estado === "vencido";
+    const h = vencido ? null : hitoVigente("enlace", p.acceso.vence!);
+    if (!vencido && !h) continue;
     items.push({
       clave: `acc-${p.id}`,
-      tono: vencido ? "ambar" : "gris",
+      tono: vencido ? "ambar" : h && cerca(h.hito) ? "ambar" : "gris",
       icono: AlertTriangle,
       texto: <b>{vencido ? `El acceso al expediente venció el ${diaMes(p.acceso.vence!)}` : `El acceso al expediente vence el ${diaMes(p.acceso.vence!)}`}</b>,
       proceso: p,
+      hito: textoHito("enlace", p.acceso.vence!),
       accion: "Pedir acceso",
       ir: () => irA("procesos", { tipo: "proceso", id: p.id }),
     });
@@ -197,6 +206,11 @@ export function LoDeHoy() {
                   <it.icono className="size-3.5" />
                 </span>
                 <span className="min-w-0 flex-1">
+                  {it.hito && (
+                    <span className="mb-0.5 block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground" title={NOTA_HITO}>
+                      {it.hito}
+                    </span>
+                  )}
                   <span className="line-clamp-3 text-sm leading-snug text-foreground/90 [&_b]:font-semibold [&_b]:text-foreground">{it.texto}</span>
                   <span className="mt-1 flex items-center justify-between gap-2 text-xs">
                     <span className="min-w-0 truncate text-muted-foreground">
