@@ -182,3 +182,21 @@ export interface RespuestaAsistente {
 export type TurnoAsistente = { pregunta: string; respuesta: string };
 export const preguntarAlAsistente = (radicado: string, pregunta: string, historial: TurnoAsistente[] = []) =>
   pedir<RespuestaAsistente>("POST", `/procesos/${encodeURIComponent(radicado)}/preguntar`, { pregunta, historial });
+
+/** Ingreso con Google o Microsoft: el backend redirige al proveedor y vuelve a "/" con la sesión en el fragmento. */
+export const urlIngresoProveedor = (proveedor: "google" | "microsoft") => `${BASE}/api/oauth/${proveedor}/iniciar`;
+
+/** Si la página llegó del ingreso con Google o Microsoft (#sesion=…), guarda la sesión, limpia la URL
+ *  y devuelve la ruta a la que entrar. Sin sesión en el fragmento, null. */
+export function tomarSesionDelProveedor(): string | null {
+  const f = new URLSearchParams(window.location.hash.slice(1));
+  const sesion = f.get("sesion");
+  if (!sesion) return null;
+  // El fragmento sale de la barra de direcciones y del historial antes de cualquier otra cosa.
+  history.replaceState(null, "", window.location.pathname + window.location.search);
+  if (!/^[A-Za-z0-9]{16,128}$/.test(sesion)) return null;
+  sessionStorage.setItem(CLAVE, sesion);
+  const volver = f.get("volver") ?? "";
+  // Solo rutas de la propia app: nada de redirecciones abiertas.
+  return /^\/(?![/\\])[A-Za-z0-9\-._~/?=&%]*$/.test(volver) ? volver : "/bandeja";
+}

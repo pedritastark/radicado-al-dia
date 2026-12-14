@@ -29,7 +29,9 @@ agenda → 7 recibe un resumen.
 - Cada usuario solo procesa los correos dirigidos a su dirección (campo `to`); sin destinatario no se asignan a nadie.
 - Cada novedad enlaza a su fuente oficial con fecha.
 - Procesos con reserva: "Reservado", sin detalle. La regla es `esReservado` (`src/domain/bandeja.ts`); las lecturas de `servicios/consultas.ts` ya la aplican.
-- El API escucha solo en este equipo (`API_HOST=localhost`): el ingreso no comprueba de quién es el correo.
+- El ingreso con Google o Microsoft (`api/oauth.ts`) sí comprueba de quién es el correo: solo acepta el correo verificado
+  por el proveedor y no guarda ni registra sus tokens. El ingreso solo con el correo no lo comprueba y queda para el demo
+  y el jurado: por eso el API escucha solo en este equipo (`API_HOST=localhost`).
 - Una consulta a Croma que ya salió no se repite si se corta la red: pudo haberse cobrado.
 - Una fuente dañada no detiene a las demás: se registra la falla (`cobertura` o `avisos`) y se sigue.
 - La app no envía correos ni concede accesos: arma borradores que el abogado envía.

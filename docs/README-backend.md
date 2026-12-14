@@ -342,7 +342,7 @@ type BorradorAcceso =
 
 **La revisión de fuentes tarda minutos** (casi 2 minutos con 6 procesos) y corre por detrás. El front muestra lo guardado y vuelve a pedir `/api/bandeja` cada 3 segundos mientras `actualizando` sea `true`; si no, cada minuto.
 
-**No hay código del SGDE.** Ese código lo valida el SGDE, no esta app. Tampoco se verifica que el correo esté en el Registro Nacional de Abogados ni que sea de quien ingresa: es un punto pendiente antes de usar datos de abogados reales. Mientras tanto, el API solo responde al computador donde corre (`API_HOST=localhost`).
+**No hay código del SGDE.** Ese código lo valida el SGDE, no esta app. Tampoco se verifica que el correo esté en el Registro Nacional de Abogados ni que sea de quien ingresa: es un punto pendiente antes de usar datos de abogados reales. Mientras tanto, el API solo responde al computador donde corre (`API_HOST=localhost`). Con Google o Microsoft sí se comprueba el correo (sección 10).
 
 ### 4.1 Asistente del caso (IA)
 
@@ -426,3 +426,46 @@ Meta del reto: **< 2 minutos** para saber qué cambió y qué requiere atención
 - ¿Se puede usar la **API de la CPNU en vivo** en la demo? ¿Con qué límite?
 - ¿El login debe ser **OAuth real** (Gmail u Outlook) o basta simularlo?
 - ¿Cómo marca el set los **procesos con reserva**?
+
+---
+
+## 10. Ingreso con Google y Microsoft
+
+OAuth 2.0 / OpenID Connect con PKCE (S256), sin librerías: `fetch` y `node:crypto`. Proveedores y reglas en `backend/src/connectors/oauth.ts`; rutas en `backend/src/api/oauth.ts`. Aquí **sí se comprueba de quién es el correo**: lo verificó el proveedor. El ingreso solo con el correo sigue igual, para el demo y el jurado.
+
+| Ruta (sin sesión) | Qué hace |
+|---|---|
+| GET `/api/oauth/:proveedor/iniciar?volver=/bandeja` | `proveedor` = `google` o `microsoft`. Guarda en memoria el `state`, el verificador PKCE y el `nonce` (un solo uso, vencen a los 10 minutos) y redirige al proveedor. `volver` solo se acepta si es una ruta relativa que empieza por `/`; si no, se ignora. Proveedor sin configurar → `404` |
+| GET `/api/oauth/:proveedor/callback` | Valida el `state`, canjea el código con el verificador, lee el correo verificado, crea la sesión (`ingresar(correo, undefined, nombre)` y la misma lógica del modo jurado que el ingreso por correo, `alEntrar` en `servicios/jurado.ts`) y redirige a `<OAUTH_URL_BASE>/#sesion=<token>` (más `&volver=<ruta>` si se pidió). Si algo falla, a `<OAUTH_URL_BASE>/?error=<código>` |
+
+- **Códigos de error:** `cancelado` (la persona canceló), `vencido` (state inexistente, usado o de más de 10 minutos), `correo_no_verificado`, `sin_correo`, `proveedor` (cualquier otra falla). Nunca llevan el detalle del proveedor.
+- **Correo verificado.** Google: `email` del userinfo con `email_verified` en `true`. Microsoft: en cuentas personales, el correo de la cuenta; en cuentas de trabajo o estudio, `email` solo si Microsoft confirma el dominio (`xms_edov`), y si no, `preferred_username` con formato de correo (su dominio debe estar verificado en el tenant). El `email` que escribe un administrador no basta: así nadie entra a la cuenta de otro creando un tenant propio.
+- El `id_token` se lee sin comprobar la firma porque llega directo del endpoint de token por TLS (OpenID Connect Core 3.1.3.7); sí se comprueban `aud`, `nonce`, `iss` y, en Microsoft, el tenant.
+- **Tokens del proveedor:** viven solo en memoria durante el callback; no se guardan ni se registran. La ruta del callback no deja la URL (que trae el código) en el registro de pedidos. En la bitácora queda `ingreso_oauth` con `{ proveedor }`.
+- **Front:** `web/src/components/login/ingreso-proveedores.tsx` muestra "Continuar con Google" y "Continuar con Microsoft" solo si `getCapacidades()` los trae en `true`, y traduce `?error=`. Al volver, `tomarSesionDelProveedor()` (`web/src/lib/api.ts`) guarda `#sesion=` en `sessionStorage` (`radicado-sesion`), borra el fragmento con `history.replaceState` y entra a `/bandeja` (o a `volver`).
+- **Pruebas:** `cd backend && npx tsx --test src/connectors/oauth.test.ts src/api/oauth.test.ts` (PKCE, state de un solo uso y vencido, `volver`, reglas de correo, y el callback completo contra un proveedor falso con base SQLite temporal).
+
+**Variables (`backend/.env`):**
+
+| Variable | Qué es |
+|---|---|
+| `OAUTH_URL_BASE` | Dirección pública del front, sin `/` final (`http://localhost:3000` en local; la URL del túnel en el jurado). Los callbacks pasan por el proxy `/api` del front |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Cliente OAuth de Google. Vacías = no aparece el botón |
+| `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | Registro de la app en Microsoft Entra. Vacías = no aparece el botón |
+| `MICROSOFT_TENANT` | `common` (personales y de organización, por defecto), `organizations`, `consumers` o el GUID de un tenant |
+
+### Configurar Google y Microsoft
+
+**URIs de redirección** (deben coincidir letra por letra con `OAUTH_URL_BASE`):
+`<OAUTH_URL_BASE>/api/oauth/google/callback` y `<OAUTH_URL_BASE>/api/oauth/microsoft/callback`. En local: `http://localhost:3000/api/oauth/google/callback`. Con el túnel del jurado la URL cambia en cada arranque, así que hay que volver a registrarla y cambiar `OAUTH_URL_BASE`; para algo estable hace falta un túnel con nombre.
+
+**Google** (https://console.cloud.google.com):
+1. Crear un proyecto → "APIs y servicios" → "Pantalla de consentimiento de OAuth": tipo **Externo**, nombre de la app y correo de soporte. Alcances: `openid`, `email` y `profile` (no son sensibles: no piden verificación de Google).
+2. Mientras la app esté en modo **Prueba** (testing), solo entran los **usuarios de prueba** que se agreguen en esa pantalla (hasta 100). Para abrirla a cualquiera, "Publicar la app".
+3. "Credenciales" → "Crear credenciales" → **ID de cliente de OAuth** → tipo **Aplicación web**. En "URIs de redireccionamiento autorizados" va la URI de arriba. El ID y el secreto van a `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`.
+
+**Microsoft** (https://entra.microsoft.com → "Identidad" → "Aplicaciones" → "Registros de aplicaciones" → "Nuevo registro"):
+1. Tipos de cuenta: **"Cuentas en cualquier directorio organizativo y cuentas personales de Microsoft"** (con `MICROSOFT_TENANT=common`). Así entran tanto Outlook/Hotmail como cuentas de una firma o entidad.
+2. URI de redirección: plataforma **Web**, con la URI de arriba.
+3. "Certificados y secretos" → "Nuevo secreto de cliente": el **valor** (no el id del secreto) va a `MICROSOFT_CLIENT_SECRET`; el "Id. de aplicación (cliente)" va a `MICROSOFT_CLIENT_ID`. El secreto vence: anotar la fecha.
+4. Permisos: bastan los de OpenID (`openid`, `email`, `profile`), que no piden consentimiento del administrador. Opcional: en "Configuración de token" agregar la notificación opcional `xms_edov` al token de id para aceptar el `email` de cuentas de organización con dominio confirmado; sin ella se usa el nombre de inicio de sesión.

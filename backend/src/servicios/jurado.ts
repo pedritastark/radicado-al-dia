@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { config } from '../config.js';
 import { db } from '../db/index.js';
+import { actualizadoHacePoco, iniciarCorrida } from './sync.js';
 
 // Modo jurado (DEMO_JURADO=1). Cada juez entra con su propio correo y ve solo su cuenta,
 // que nace con una copia de los procesos de la cuenta semilla (solo metadatos de procesos públicos y datos de prueba).
@@ -49,3 +50,10 @@ export function puedeRevisar(usuarioId: string): boolean {
 
 export const avisoTope = `En la demo puedes agregar hasta ${maxProcesosNuevos} procesos.`;
 export const avisoEspera = `En la demo, "Revisar ahora" se puede usar una vez cada ${minutosEntreRevisiones} minutos.`;
+
+// Lo que pasa justo después de cualquier ingreso (correo, Google o Microsoft): en modo jurado, la cuenta nueva
+// nace con la copia de la semilla y no se revisa sola; fuera de él, se revisan las fuentes si hace rato no se hace.
+export function alEntrar(usuarioId: string) {
+  sembrarCuenta(usuarioId);
+  if (!modoJurado && !actualizadoHacePoco(usuarioId)) iniciarCorrida(usuarioId, 'ingreso');
+}

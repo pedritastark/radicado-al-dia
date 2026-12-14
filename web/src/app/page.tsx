@@ -13,9 +13,10 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { FuentesConectadas } from "@/components/login/fuentes-conectadas";
-import { getBandeja, ingresar as iniciarSesion } from "@/lib/api";
+import { getBandeja, ingresar as iniciarSesion, tomarSesionDelProveedor } from "@/lib/api";
 import { Logo } from "@/components/logo";
 import { ConsultaRadicado } from "@/components/login/consulta-radicado";
+import { IngresoProveedores } from "@/components/login/ingreso-proveedores";
 
 // No esperamos la revisión de las fuentes (puede tardar minutos): se muestra lo guardado
 // y la bandeja se actualiza sola mientras termina.
@@ -31,6 +32,14 @@ export default function LoginPage() {
   // Dos públicos en la misma mitad derecha: abogados (ingreso) y personas (consulta por radicado, sin sesión).
   const [vista, setVista] = useState<"abogados" | "personas">("abogados");
   const [radicadoInicial, setRadicadoInicial] = useState<string>();
+
+  // De vuelta del ingreso con Google o Microsoft: la sesión llega en el fragmento (#sesion=…).
+  useEffect(() => {
+    const destino = tomarSesionDelProveedor();
+    if (!destino) return;
+    Promise.resolve().then(() => setPaso(1));
+    router.replace(destino);
+  }, [router]);
 
   // Enlaces directos: /?r=<radicado> o /?vista=personas (y /consulta, que redirige aquí).
   useEffect(() => {
@@ -146,6 +155,7 @@ export default function LoginPage() {
                 <h2 className="text-2xl font-semibold tracking-tight">
                   Ingresa a tus procesos
                 </h2>
+                <IngresoProveedores />
                 <form onSubmit={ingresar} className="mt-8 space-y-4">
                   <div className="space-y-2">
                     <div className="flex items-start gap-1.5">
