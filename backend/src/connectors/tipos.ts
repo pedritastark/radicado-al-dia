@@ -1,4 +1,6 @@
 import type { Fuente, Proceso } from '../domain/tipos.js';
+import type { EnlaceProvidencia } from '../domain/enlace-providencia.js';
+import type { Publicacion } from '../domain/publicaciones.js';
 
 // Actuación normalizada: igual para CPNU, SAMAI y la API mock.
 export interface Actuacion {
@@ -11,6 +13,7 @@ export interface Actuacion {
   tieneDocumentos: boolean;
   documentos?: string[]; // enlaces oficiales a los PDF, si la fuente los da
   terminoRegistrado?: { inicio: string | null; fin: string | null } | null;
+  enlace?: EnlaceProvidencia; // estado que la notificó y PDF de la providencia, si la fuente ya los da
 }
 
 export interface DatosProceso {
@@ -24,7 +27,8 @@ export interface DatosProceso {
 }
 
 export type ResultadoConsulta =
-  | { radicado: string; estado: 'ok'; proceso: DatosProceso; actuaciones: Actuacion[]; detalle?: string }
+  // publicaciones: las leídas del despacho en esta corrida, para unir las decisiones de la CPNU sin volver a pedirlas.
+  | { radicado: string; estado: 'ok'; proceso: DatosProceso; actuaciones: Actuacion[]; detalle?: string; publicaciones?: Publicacion[] }
   | { radicado: string; estado: 'no_encontrado'; detalle?: string }
   | { radicado: string; estado: 'error'; detalle: string };
 

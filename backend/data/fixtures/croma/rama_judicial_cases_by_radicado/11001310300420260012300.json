@@ -27,12 +27,12 @@
     },
     {
       "id": 900000104,
-      "sequence": 4,
-      "action_date": "2026-12-09",
+      "sequence": 6,
+      "action_date": "2026-12-10",
       "action_type": "Fijacion estado",
-      "note": "Actuación registrada el 09/12/2026",
-      "start_date": "2026-12-10",
-      "end_date": "2026-12-10",
+      "note": "Actuación registrada el 10/12/2026",
+      "start_date": "2026-12-11",
+      "end_date": "2026-12-11",
       "has_documents": false
     },
     {

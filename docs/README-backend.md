@@ -175,6 +175,9 @@ interface Novedad {
     enlaces: string[];       // todos los PDF de la actuación; puede venir vacío
   };
   terminoRegistrado?: { inicio: string; fin: string; nota: string };
+  // Solo en decisiones (autos y sentencias). Los dos son opcionales y se envían por separado.
+  estadoNotificacion?: { fecha: string; numero?: string; enlace: string };   // fecha ISO del estado (00:00, sin hora real)
+  providencia?: { fecha: string; enlace: string; fuente: "publicaciones" | "cpnu" }; // fecha ISO de la decisión
 }
 ```
 
@@ -184,6 +187,7 @@ interface Novedad {
 - **`terminoRegistrado`** son las fechas que escribió el despacho en la CPNU. Si se muestran, van tal cual y con su nota; la app no calcula términos. Hoy la interfaz no las muestra.
 - **La primera vez** que se revisa un proceso, lo anterior a los últimos 7 días llega con `leida: true`, para no marcar todo el historial como nuevo.
 - **`enlaceCorreo`** es el enlace al proceso que venía en el correo de notificación (en SAMAI, el de la palabra "Proceso"). Solo si es de una página oficial de la Rama y no nombra otro proceso. No se envían los de video, ventanilla ni validador. Si falta, el correo no traía uno que sirviera.
+- **`estadoNotificacion` y `providencia`** unen cada decisión con el estado que la notificó y con el PDF de la providencia (idea tomada de VIGILO, MIT). La decisión se une a la primera "Fijación estado" registrada después de ella en la CPNU (por orden de registro, no por fecha); la fecha del estado es el "inicia término" de esa fijación. Ese estado se busca entre las publicaciones del despacho que ya leyó la corrida (se descartan traslados): la fecha de publicación puede diferir de la del estado, así que se compara con la fecha del estado que trae el portal. El archivo del proceso se ubica por año y consecutivo en cualquier formato ("2025-00463", "202500463", "2025-463", "20240017500" o el radicado completo); si no aparece, o hay varios y no se sabe cuál es, se usa el documento de la actuación en la CPNU (`fuente: "cpnu"`). Si el estado no aparece, `estadoNotificacion.enlace` lleva a la búsqueda oficial de Publicaciones para ese despacho y fecha (antes del 14 de mayo de 2024, a la consulta de la CPNU) y no trae `numero`. No se hacen peticiones nuevas: si Publicaciones falló en la corrida, todo sale de la CPNU y lo ya encontrado antes no se pierde. Si la siguiente fijación es de más de 30 días después, no se une (no es la suya). Solo se guardan fecha, número y enlaces (`eventos.enlace_notificacion`); **el nombre del archivo nunca se guarda ni se muestra**: la interfaz dice "Notificado en el estado del 5 dic · Ver providencia (PDF)". Con reserva no se envían.
 - **Deduplicación.** Dos registros se unen si son del mismo proceso, la misma fecha y las mismas palabras en el tipo de actuación. El correo que notifica una actuación se une a ella si ese día hay un solo correo y una sola actuación posibles. Ante la duda quedan separados, para no esconder una novedad.
 
 ### 3.4 `Solicitud` (memoriales y solicitudes)

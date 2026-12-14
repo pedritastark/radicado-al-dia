@@ -53,6 +53,9 @@ CREATE TABLE IF NOT EXISTS eventos (
   archivado INTEGER NOT NULL DEFAULT 0,
   tiene_documentos INTEGER NOT NULL DEFAULT 0,
   documentos TEXT,                -- JSON con enlaces oficiales a los PDF; nunca el nombre ni el archivo
+  -- JSON { estado?: { fecha, numero?, enlace }, providencia?: { fecha, enlace, fuente } }: el estado que notificó la
+  -- decisión y el PDF de la providencia. Solo fechas, número y enlaces oficiales; nunca el nombre del archivo.
+  enlace_notificacion TEXT,
   creado TEXT NOT NULL,
   UNIQUE (usuario_id, fuente, id_externo)
 );
@@ -186,4 +189,5 @@ export const COLUMNAS_NUEVAS: [tabla: string, columna: string, tipo: string][] =
   ['procesos', 'destacado', 'INTEGER NOT NULL DEFAULT 0'],
   ['audiencias', 'lugar', 'TEXT'],
   ['tareas', 'tipo', 'TEXT'],
+  ['eventos', 'enlace_notificacion', 'TEXT'],
 ];

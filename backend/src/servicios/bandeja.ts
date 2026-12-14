@@ -6,6 +6,7 @@ import {
   modoCorrida, proximaCorrida, tipoNovedadB,
   type EstadoMedioB, type FuenteB, type MedioB,
 } from '../domain/bandeja.js';
+import { combinarEnlaces, enlaceParaApi, type EnlaceProvidencia } from '../domain/enlace-providencia.js';
 import { accesos, agenda, cobertura, solicitudes, ultimaCorrida, ultimaTerminada } from './consultas.js';
 import { procesosDe } from './procesos.js';
 
@@ -131,6 +132,9 @@ function novedadesB(usuarioId: string, reservados: Set<string>) {
     // Se envía aparte: si el aviso se unió a la actuación oficial, "url" es la de esa fuente.
     const enlaceCorreo = g.find((x) => x.fuente === 'correo' && x.categoria === 'estado_notificacion' && x.url_fuente)?.url_fuente as string | undefined;
     const otras = [...new Set(g.slice(1).map((x) => FUENTES[x.fuente as Fuente]))].filter((f) => f !== base.fuente) as FuenteB[];
+    // Decisión: el estado que la notificó y el PDF de la providencia, de la fuente que mejor los dé (CPNU o Publicaciones).
+    const enlace = g.filter((x) => x.enlace_notificacion)
+      .reduce<EnlaceProvidencia | null>((m, x) => combinarEnlaces(m, JSON.parse(x.enlace_notificacion)), null);
     return {
       ...base,
       tipo: tipoNovedadB(e.titulo, e.categoria),
@@ -139,6 +143,7 @@ function novedadesB(usuarioId: string, reservados: Set<string>) {
       ...(termino && { terminoRegistrado: { inicio: termino.inicio, fin: termino.fin, nota: 'Registrado por el despacho' } }),
       ...(enlaceCorreo && { enlaceCorreo }),
       ...(otras.length && { tambienEn: otras }),
+      ...(enlace && enlaceParaApi(enlace)),
       ...((enlaces.length || g.some((x) => x.tiene_documentos)) && {
         documento: { nombre: 'Documento de la actuación', estado: 'enlace' as const, origen: FUENTES[(g.find((x) => x.documentos) ?? e).fuente as Fuente], url: enlaces[0] ?? base.url, enlaces },
       }),
