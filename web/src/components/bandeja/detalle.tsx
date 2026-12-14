@@ -53,6 +53,7 @@ import { IndicadorAcceso, useBandeja } from "./estado";
 import { LineaDeTiempo } from "./linea-tiempo";
 import { Pill, tonoUrgencia } from "./pill";
 import { TareasDelProceso, tipoSugerido } from "./tareas";
+import { DespuesDelMemorial } from "./decisiones-memorial";
 
 /** Un enlace con aspecto de botón. cn resuelve los bordes que se pisan entre variantes, igual que en <Button>. */
 const boton = (v: Parameters<typeof buttonVariants>[0]) => cn(buttonVariants(v));
@@ -154,6 +155,7 @@ export function Detalle() {
           </ol>
         </section>
         )}
+        <DespuesDelMemorial s={s} />
         <Datos filas={[["Fuente", s.canal]]} proceso={p} />
         <Nota>
           La etapa se actualiza con lo que registra la fuente. Es informativa y

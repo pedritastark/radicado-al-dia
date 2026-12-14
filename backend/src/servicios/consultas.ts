@@ -50,7 +50,7 @@ export function solicitudes(usuarioId: string, radicado?: string): Solicitud[] {
     .all(usuarioId, ...(radicado ? [radicado] : [])) as any[])
     .filter((s) => !conReserva(s))
     .map((s) => ({ id: s.id, radicado: s.radicado, numero: s.numero, etapa: s.etapa, fechas: JSON.parse(s.fechas), fuente: s.fuente,
-      inferida: s.fuente === 'samai' && s.etapa === 'tramitada' }));
+      inferida: s.fuente === 'samai' && s.etapa === 'tramitada', idOrigen: s.id_origen ?? null }));
 }
 
 export function agenda(usuarioId: string, dias = 60, radicado?: string): Audiencia[] {

@@ -32,6 +32,7 @@ import { COLOR_ETAPA } from "@/lib/etapas";
 import { clasificar, ultimaActuacionDe } from "@/lib/estado-procesal";
 import { CAMPOS_UBICACION, ubicacion, type CampoUbicacion } from "@/lib/ubicacion";
 import { Estrella, FiltroDestacados, IndicadorAcceso, useBandeja, type Seleccion } from "./estado";
+import { textoDespues } from "./decisiones-memorial";
 
 export function coincide(p: Proceso, q: string, extra = "") {
   if (!q) return true;
@@ -472,6 +473,7 @@ export function ListaSolicitudes() {
                   {p.despacho} · <Radicado r={p.radicado} />
                 </>
               }
+              linea4={textoDespues(s)}
             />
           );
         return (
@@ -497,6 +499,7 @@ export function ListaSolicitudes() {
                 {p.despacho} · <Radicado r={p.radicado} />
               </>
             }
+            linea4={textoDespues(s)}
           />
         );
       })}

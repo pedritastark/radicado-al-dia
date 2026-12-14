@@ -72,6 +72,7 @@ export interface Solicitud {
   fechas: Partial<Record<EtapaSolicitud, string>>;
   fuente: Fuente;
   inferida: boolean; // true si "tramitada" se dedujo de una providencia posterior
+  idOrigen?: string | null; // id externo de la actuación del memorial (SAMAI); null si no salió de una actuación
 }
 
 export interface Audiencia {

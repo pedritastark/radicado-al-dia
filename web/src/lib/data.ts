@@ -72,6 +72,15 @@ export interface Solicitud {
   canal: Fuente; // fuente que la registró
   /** La etapa se dedujo de otra actuación del proceso, no la informó la fuente. */
   inferida: boolean;
+  /** Decisiones registradas después del memorial y antes del siguiente (máx. 3). Ausente: no se pudo ubicar; []: no hay. */
+  decisionesPosteriores?: DecisionPosterior[];
+}
+
+/** Solo el tipo de actuación, la fecha (ISO) y el enlace oficial. Informativo: no dice que resolvió el memorial. */
+export interface DecisionPosterior {
+  nombre: string;
+  fecha: string;
+  enlace?: string;
 }
 
 export type EstadoTarea = "pendiente" | "en_curso" | "cumplida" | "descartada";

@@ -35,6 +35,9 @@ export const cromaCpnu: ConectorNovedades = {
           urlFuente: URL_CPNU,
           tieneDocumentos: Boolean(a.has_documents),
           terminoRegistrado: a.start_date || a.end_date ? { inicio: a.start_date ?? null, fin: a.end_date ?? null } : null,
+          // sequence coincide con consActuacion; Croma trae las del registro principal.
+          consecutivo: a.sequence != null && Number.isFinite(Number(a.sequence)) ? Number(a.sequence) : null,
+          instancia: caso.id != null ? String(caso.id) : null,
         }));
         salida.push({
           radicado: item.radicado,
