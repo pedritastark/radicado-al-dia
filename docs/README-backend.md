@@ -332,6 +332,33 @@ Todas las rutas, menos el ingreso, piden `Authorization: Bearer <sesion>` y resp
 
 **Importar procesos.** El botón "+" → Proceso acepta un archivo CSV/TSV (o Excel guardado como CSV) o una lista pegada en el campo del radicado. El archivo se lee **en el navegador** (`web/src/lib/importar.ts`): busca la columna "radicado" (o "número de radicación"); sin ella, toma cualquier celda con 23 dígitos, tolerando espacios, guiones, puntos y comillas. Muestra antes un resumen ("N radicados válidos · M repetidos · K inválidos (filas …)") y al servidor manda **solo la lista de radicados**: ni el archivo ni sus otras columnas (pueden traer nombres de partes). La plantilla (`plantilla-radicados-litigo.csv`, encabezado `radicado` y un ejemplo ficticio que no se importa) se genera en el navegador. Un `.xlsx` no se lee sin librería: se pide guardarlo como CSV. El servidor valida cada radicado igual que el alta de uno en uno (23 dígitos) y aplica el **tope del modo jurado** a cada uno, contando los recién agregados: lo que no cupo vuelve en `sinCupo` con `aviso`. Los nuevos se revisan por detrás en **una sola** corrida (`modo: "agregar"`). En la bitácora queda solo el conteo. Pruebas del lector: `backend/node_modules/.bin/tsx --test web/src/lib/importar.test.ts`.
 
+**Audiencias propuestas por la IA (autos).** Solo con `ANTHROPIC_API_KEY` (`capacidades.ia`). Al final de cada revisión de fuentes, por detrás y sin romperla si falla, `servicios/citaciones.ts` (`leerAutosPendientes`) toma hasta 10 decisiones de los últimos 60 días cuyo tipo dice que fijan, señalan, aplazan o reprograman una audiencia (`domain/citaciones.ts`, `fijaAudiencia`), que tienen providencia oficial (`enlace_notificacion.providencia`; si no, `url_fuente` solo si es un PDF de Publicaciones Procesales o de la CPNU) y que no se han leído (`lecturas_ia`, origen `auto`; un fallo se reintenta al día siguiente). Los procesos con reserva no pasan por la IA. `connectors/providencia.ts` descarga el PDF **solo** de esos dos hosts (máx. 15 MB, 30 s, en memoria), saca el texto con `unpdf`, tapa nombres, documentos y contactos (`tapar`) y deja los últimos 40.000 caracteres (la parte resolutiva). El modelo devuelve JSON con esquema; `validar` exige que el fragmento de la fecha (y de la hora) esté escrito en el auto, lo vuelve a leer en código (números o letras: «cinco (5) de marzo de dos mil veintisiete») y descarta lo que no coincida, lo pasado y los enlaces que no estén en el texto. Del auto solo se guarda tipo, fecha, hora, modalidad, enlace y la URL de la providencia (`propuestas_audiencia`); en la bitácora, solo conteos. Nada entra solo a la agenda.
+
+| Acción en la UI | Método | Ruta | Cuerpo → respuesta |
+|---|---|---|---|
+| Ver propuestas (Agenda y detalle del auto) | GET | `/api/propuestas` | → `{ aviso, propuestas: PropuestaAudiencia[] }`: solo las pendientes, futuras, de procesos propios sin reserva y que no estén ya en la agenda ese día |
+| "Agregar a la agenda" | POST | `/api/propuestas/:id/aceptar` | `{ hora?: "HH:MM" }` (solo si la propuesta no trae hora) → `{ ok, audienciaId }`. Crea la audiencia igual que las anotadas a mano (`fuente: "manual"`, "Registrada por ti"). `404` si no es suya, `409` si ya se decidió, `400` sin hora |
+| "Descartar" | POST | `/api/propuestas/:id/descartar` | → `{ ok }` |
+
+```ts
+interface PropuestaAudiencia {
+  id: string;
+  procesoId: string;
+  novedadId: string | null;  // la novedad (el auto) de donde salió
+  origen: "auto" | "correo";
+  tipo: string;              // inicial | instruccion_juzgamiento | concentrada | conciliacion | pruebas | alegaciones_fallo | remate | inspeccion | otra
+  titulo: string;            // "Audiencia inicial"
+  fecha: string;             // AAAA-MM-DD
+  hora: string | null;       // HH:MM; null = el auto no la dice o no se pudo comprobar
+  modalidad: "presencial" | "virtual" | "mixta" | "sin_informar";
+  enlace: string | null;     // solo si está escrito en el auto
+  fuenteUrl: string | null;  // la providencia oficial, para verificar
+  creado: string;
+}
+```
+
+El front la muestra con el rótulo "Leído con IA: verifica la fecha en el auto antes de confiar en ella" (`web/src/components/bandeja/propuestas.tsx`). Pruebas: `cd backend && npx tsx --test src/domain/citaciones.test.ts src/connectors/providencia.test.ts src/servicios/citaciones.test.ts`.
+
 **El borrador.** La app **nunca envía el correo** ni pide el acceso: lo hace el abogado.
 
 ```ts

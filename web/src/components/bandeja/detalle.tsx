@@ -56,6 +56,7 @@ import { Pill, tonoUrgencia } from "./pill";
 import { TareasDelProceso, tipoSugerido } from "./tareas";
 import { DespuesDelMemorial } from "./decisiones-memorial";
 import { HitoFicha } from "./hito";
+import { PropuestasAudiencia } from "./propuestas";
 
 /** Un enlace con aspecto de botón. cn resuelve los bordes que se pisan entre variantes, igual que en <Button>. */
 const boton = (v: Parameters<typeof buttonVariants>[0]) => cn(buttonVariants(v));
@@ -80,6 +81,7 @@ export function Detalle() {
     return (
       <Marco eyebrow={`${fechaLarga(n.fecha, false)} · ${nombreFuente(n.fuente)}`} titulo={tituloNovedad(n, p)} proceso={p} acciones={<AccionesNovedad n={n} />}>
         {!p.reserva && <LineaNotificacion n={n} />}
+        {!p.reserva && <PropuestasAudiencia novedadId={n.id} />}
         {(p.acceso.estado === "vencido" || p.acceso.estado === "por_vencer") && <AvisoAcceso p={p} />}
       </Marco>
     );

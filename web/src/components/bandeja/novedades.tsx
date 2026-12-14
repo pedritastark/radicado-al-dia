@@ -21,6 +21,7 @@ import { GRUPOS_NOVEDAD, ORDEN_GRUPOS, grupoDe, type GrupoNovedad } from "@/lib/
 import { diasHasta, fechaCorta, nombreFuente, textoAcceso, type Novedad } from "@/lib/data";
 import { AccionesNovedad, tituloNovedad } from "./detalle";
 import { LineaNotificacion } from "./notificacion";
+import { PropuestasAudiencia } from "./propuestas";
 import { FiltroDestacados, IndicadorAcceso, useBandeja } from "./estado";
 import { coincide } from "./listas";
 
@@ -323,6 +324,8 @@ function ItemNovedad({ n, abierta, onAbrir, onListo }: { n: Novedad; abierta: bo
             <LineaNotificacion n={n} />
           </div>
         )}
+        {/* Audiencia que la IA encontró en este auto: se agrega a la agenda solo si el abogado lo decide. */}
+        {abierta && !p.reserva && <PropuestasAudiencia novedadId={n.id} className="-mt-1 px-2 pb-3" />}
         <button
           onClick={onListo}
           title="Listo, ya la revisé: quitar de novedades"

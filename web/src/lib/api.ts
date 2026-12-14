@@ -164,3 +164,26 @@ export function getCapacidades(): Promise<Capacidades> {
     return SIN_CAPACIDADES;
   }));
 }
+
+/** Audiencia que la IA encontró en un auto. Es una propuesta: solo entra a la agenda si el abogado la acepta. */
+export interface PropuestaAudiencia {
+  id: string;
+  procesoId: string;
+  /** La novedad (el auto) de donde salió. */
+  novedadId: string | null;
+  origen: "auto" | "correo";
+  tipo: string;
+  titulo: string;
+  /** AAAA-MM-DD */
+  fecha: string;
+  /** HH:MM; null si el auto no la dice o no se pudo comprobar: el abogado la escribe al aceptar. */
+  hora: string | null;
+  modalidad: "presencial" | "virtual" | "mixta" | "sin_informar";
+  enlace: string | null;
+  /** La providencia oficial donde verificar la fecha. */
+  fuenteUrl: string | null;
+  creado: string;
+}
+export const getPropuestas = () => pedir<{ aviso: string; propuestas: PropuestaAudiencia[] }>("GET", "/propuestas");
+export const aceptarPropuesta = (id: string, hora?: string) => pedir<{ ok: true; audienciaId?: string }>("POST", `/propuestas/${id}/aceptar`, hora ? { hora } : {});
+export const descartarPropuesta = (id: string) => pedir<{ ok: true }>("POST", `/propuestas/${id}/descartar`, {});

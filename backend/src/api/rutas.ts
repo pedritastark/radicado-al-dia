@@ -15,6 +15,7 @@ import { asegurarProceso, filaAProceso, paraMostrar, procesosDe } from '../servi
 import { borradorPedirAcceso } from '../servicios/borrador.js';
 import { capacidades } from '../servicios/capacidades.js';
 import { descubrirSamaiPorNombre } from '../connectors/croma/apoyo.js';
+import { rutasPropuestas } from './propuestas.js';
 
 export async function rutas(app: FastifyInstance) {
   app.get('/api/salud', async () => ({ ok: true }));
@@ -143,5 +144,8 @@ export async function rutas(app: FastifyInstance) {
     // Cuadro de cobertura del día y corrida manual (botón "Actualizar").
     priv.get('/api/cobertura', async (req) => cobertura(req.usuarioId));
     priv.post('/api/sincronizar', async (req) => { iniciarCorrida(req.usuarioId, 'manual'); return { iniciada: true }; });
+
+    // Audiencias que la IA propone a partir de los autos (api/propuestas.ts).
+    rutasPropuestas(priv);
   });
 }
