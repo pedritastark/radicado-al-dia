@@ -164,3 +164,13 @@ export function getCapacidades(): Promise<Capacidades> {
     return SIN_CAPACIDADES;
   }));
 }
+
+/** Resumen diario por correo: solo al propio correo del abogado. `disponible` = el servidor tiene SMTP y no es modo jurado. */
+export interface Preferencias {
+  resumenDiario: boolean;
+  disponible: boolean;
+}
+export const getPreferencias = () => pedir<Preferencias>("GET", "/preferencias");
+export const cambiarPreferencias = (cambio: { resumenDiario: boolean }) => pedir<Preferencias>("PATCH", "/preferencias", cambio);
+/** Envía uno ahora al propio correo. Máximo uno cada 10 minutos (429 con el mensaje de espera). */
+export const probarResumenCorreo = () => pedir<{ ok: true }>("POST", "/preferencias/resumen/prueba");

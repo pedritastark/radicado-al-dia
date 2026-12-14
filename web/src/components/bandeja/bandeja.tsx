@@ -26,7 +26,7 @@ import { Detalle } from "./detalle";
 import { Ctx, type BandejaCtx, type Carpeta, type Seleccion } from "./estado";
 import { ListaProcesos, ListaSolicitudes } from "./listas";
 import { AgendaVista } from "./agenda";
-import { AvisosDispositivo } from "./avisos";
+import { AvisosDispositivo, ResumenCorreo } from "./avisos";
 import { NovedadesVista } from "./novedades";
 import { ModalTarea, TareasVista } from "./tareas";
 import { Resumen } from "./resumen";
@@ -341,7 +341,7 @@ function Contenido({ datos, error, cambiar, recargar }: { datos: DatosBandeja; e
                   </span>
                 )}
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-96 p-0">
+              <DropdownMenuContent align="end" className="w-[min(24rem,calc(100vw-1rem))] p-0">
                 <DropdownMenuGroup>
                   <DropdownMenuLabel className="flex items-center justify-between border-b px-3 py-2.5">
                     <span className="text-sm font-semibold text-foreground">Notificaciones</span>
@@ -349,6 +349,7 @@ function Contenido({ datos, error, cambiar, recargar }: { datos: DatosBandeja; e
                   </DropdownMenuLabel>
                 </DropdownMenuGroup>
                 <AvisosDispositivo />
+                <ResumenCorreo />
                 <div className="max-h-96 overflow-y-auto py-1">
                   {avisos.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted-foreground">Estás al día.</p>}
                   {avisos.map((a) => (

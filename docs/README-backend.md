@@ -84,6 +84,7 @@ Estas reglas son obligatorias y el jurado las evalúa:
 7. **Consultas a portales públicos programadas, no masivas.** Se aplican rate limiting y caché. La CPNU bloquea ráfagas: se usan 3 s entre peticiones y reintento ante 429/5xx.
 8. **Sin licencias pagas.** Todo con software abierto.
 9. **Trazabilidad:** una bitácora de quién vio qué.
+10. **Correo.** La app solo envía el resumen diario que el abogado activa, a su propio correo y con metadatos. Nunca escribe a despachos ni a terceros: las respuestas y solicitudes siguen siendo borradores que el abogado envía.
 
 ---
 
@@ -332,7 +333,7 @@ Todas las rutas, menos el ingreso, piden `Authorization: Bearer <sesion>` y resp
 
 **Importar procesos.** El botón "+" → Proceso acepta un archivo CSV/TSV (o Excel guardado como CSV) o una lista pegada en el campo del radicado. El archivo se lee **en el navegador** (`web/src/lib/importar.ts`): busca la columna "radicado" (o "número de radicación"); sin ella, toma cualquier celda con 23 dígitos, tolerando espacios, guiones, puntos y comillas. Muestra antes un resumen ("N radicados válidos · M repetidos · K inválidos (filas …)") y al servidor manda **solo la lista de radicados**: ni el archivo ni sus otras columnas (pueden traer nombres de partes). La plantilla (`plantilla-radicados-litigo.csv`, encabezado `radicado` y un ejemplo ficticio que no se importa) se genera en el navegador. Un `.xlsx` no se lee sin librería: se pide guardarlo como CSV. El servidor valida cada radicado igual que el alta de uno en uno (23 dígitos) y aplica el **tope del modo jurado** a cada uno, contando los recién agregados: lo que no cupo vuelve en `sinCupo` con `aviso`. Los nuevos se revisan por detrás en **una sola** corrida (`modo: "agregar"`). En la bitácora queda solo el conteo. Pruebas del lector: `backend/node_modules/.bin/tsx --test web/src/lib/importar.test.ts`.
 
-**El borrador.** La app **nunca envía el correo** ni pide el acceso: lo hace el abogado.
+**El borrador.** La app **nunca envía este correo al despacho** ni pide el acceso: lo hace el abogado. El único correo que sale de la app es el resumen diario, y solo al propio abogado (abajo).
 
 ```ts
 type BorradorAcceso =
@@ -343,6 +344,21 @@ type BorradorAcceso =
 **La revisión de fuentes tarda minutos** (casi 2 minutos con 6 procesos) y corre por detrás. El front muestra lo guardado y vuelve a pedir `/api/bandeja` cada 3 segundos mientras `actualizando` sea `true`; si no, cada minuto.
 
 **No hay código del SGDE.** Ese código lo valida el SGDE, no esta app. Tampoco se verifica que el correo esté en el Registro Nacional de Abogados ni que sea de quien ingresa: es un punto pendiente antes de usar datos de abogados reales. Mientras tanto, el API solo responde al computador donde corre (`API_HOST=localhost`).
+
+**Resumen diario por correo (opcional).** Solo aparece si el servidor tiene `SMTP_URL` y `CORREO_REMITENTE` (`capacidades.correoDiario`) y no está en modo jurado. Se envía **solo a `usuarios.correo`** del abogado que lo activó, nunca a otra dirección.
+
+| Método | Ruta | Cuerpo → respuesta |
+|---|---|---|
+| GET | `/api/preferencias` | → `{ resumenDiario: boolean, disponible: boolean }` (`disponible` = hay SMTP y no es modo jurado) |
+| PATCH | `/api/preferencias` | `{ resumenDiario: boolean }` → lo mismo. 400 si no es booleano; 503 si se activa sin SMTP |
+| POST | `/api/preferencias/resumen/prueba` | Envía uno ahora al propio correo, con `[Prueba]` en el asunto → `{ ok: true }`. 429 si hubo otro intento hace menos de 10 minutos; 503 sin SMTP; 502 si el servidor de correo falla. No cuenta como el resumen del día |
+| GET | `/api/baja/:token` | **Sin sesión.** Desactiva el resumen y responde una página HTML mínima (404 si el token no es de nadie). El token es aleatorio (24 bytes) y por usuario (`preferencias.baja_token`) |
+
+- **Cuándo:** 6:30 a. m. de lunes a viernes, hora de Bogotá (`config.correoDiario.hora`, en `jobs/programador.ts`), uno por usuario y día (`preferencias.ultimo_resumen`). Sin SMTP no se programa. Si a esa hora hay una revisión corriendo, espera a que termine (hasta 20 minutos). Como la revisión programada corre a las 8:30, a las 6:30 el correo dice "La revisión de hoy todavía no ha corrido" y muestra lo de la última revisión terminada.
+- **Qué lleva** (armado puro en `domain/resumen-correo.ts`, datos de `servicios/bandeja.ts`, `avisos.ts` y `consultas.ts`): novedades sin revisar y avisos urgentes (conteos); novedades sin revisar con fecha oficial desde el día hábil anterior o detectadas desde entonces (tipo, radicado, despacho, fecha oficial y enlace a la fuente); audiencias, enlaces de expediente por vencer y tareas con fecha de los próximos 7 días, con los rótulos de `domain/cadencia.ts` ("Audiencia mañana", "El enlace vence en 3 días", "Tarea vencida"); y el estado de la revisión: si una fuente no respondió dice "Hoy no se revisó CPNU (n procesos)", nunca "sin novedades". Asunto con conteos ("LitiGO · 3 novedades y 1 audiencia esta semana"). HTML con estilos en línea más texto plano, encabezado `List-Unsubscribe` y pie con el aviso informativo, el enlace a LitiGO (`OAUTH_URL_BASE/bandeja`) y el de baja (`OAUTH_URL_BASE/api/baja/<token>`, pasa por el proxy `/api` del front).
+- **Qué no lleva:** nombres de partes, anotaciones, asuntos ni cuerpos de correo, ni el título o la nota de las tareas (los escribe el abogado y pueden traer nombres). Los procesos con reserva salen como "Proceso con reserva", sin radicado, despacho, fecha ni enlace. Tampoco el enlace del expediente ni el de la sala virtual: se abren en LitiGO.
+- **Bitácora:** `resumen_correo` con conteos (`novedades`, `audiencias`, `enlaces`, `tareas`, `reservados`, y `prueba` si lo es), `resumen_correo_prueba`, `resumen_correo_preferencia`, `resumen_correo_baja` y `resumen_correo_fallo` con el código de error. Nunca el contenido ni la dirección.
+- Si el envío a un usuario falla, los demás siguen y su día queda sin marcar. Pruebas: `npx tsx --test src/domain/resumen-correo.test.ts src/servicios/correo-diario.test.ts` (transporte `jsonTransport` de nodemailer y base temporal; no sale ningún correo).
 
 ---
 

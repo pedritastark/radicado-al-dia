@@ -32,7 +32,9 @@ agenda → 7 recibe un resumen.
 - El API escucha solo en este equipo (`API_HOST=localhost`): el ingreso no comprueba de quién es el correo.
 - Una consulta a Croma que ya salió no se repite si se corta la red: pudo haberse cobrado.
 - Una fuente dañada no detiene a las demás: se registra la falla (`cobertura` o `avisos`) y se sigue.
-- La app no envía correos ni concede accesos: arma borradores que el abogado envía.
+- La app no concede accesos. Solo envía el resumen diario que el abogado activa, a su propio correo y con metadatos
+  (`servicios/correo-diario.ts`). Nunca escribe a despachos ni a terceros: las respuestas y solicitudes siguen siendo
+  borradores que el abogado envía.
 - Si una fuente no respondió, se dice "hoy no se revisó", nunca "sin novedades" (cuadro de cobertura).
 
 ## Arquitectura (decidida)
