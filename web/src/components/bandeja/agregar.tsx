@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
-import { CalendarPlus, FilePlus2, FolderPlus, ListChecks, Loader2, MapPin, Plus, Video, X } from "lucide-react";
+import { CalendarPlus, Download, FilePlus2, FileUp, FolderPlus, ListChecks, Loader2, MapPin, Plus, Video, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { ETAPAS, formatoRadicado, type Proceso } from "@/lib/data";
+import type { ResultadoLote } from "@/lib/api";
+import { descargarPlantilla, esExcelBinario, leerRadicados, MAX_BYTES, MAX_RADICADOS, type LecturaRadicados } from "@/lib/importar";
 import { ubicacion } from "@/lib/ubicacion";
 import { COLOR_ETAPA } from "@/lib/etapas";
 import { useBandeja } from "./estado";
@@ -80,8 +82,12 @@ function leerRadicado(r: string) {
  * Despacho, clase, partes, actuaciones y audiencias se consultan solos en CPNU, SAMAI y Publicaciones.
  */
 function ModalProceso({ cerrar }: { cerrar: () => void }) {
-  const { procesos, agregarProceso, irA } = useBandeja();
+  const { procesos, agregarProceso, agregarLote, irA } = useBandeja();
   const [rad, setRad] = useState("");
+  // Importar varios: el archivo (o la lista pegada) se lee aquí; al servidor solo van los radicados.
+  const [lote, setLote] = useState<{ nombre: string; lectura: LecturaRadicados } | null>(null);
+  const [resultado, setResultado] = useState<ResultadoLote | null>(null);
+  const archivo = useRef<HTMLInputElement>(null);
   const [acceso, setAcceso] = useState<Acceso | null>(null);
   const [enlace, setEnlace] = useState("");
   const [vence, setVence] = useState("");
@@ -105,8 +111,42 @@ function ModalProceso({ cerrar }: { cerrar: () => void }) {
         ["pendiente", "Aún no tengo acceso", "Se pedirá al despacho desde LitiGO"],
       ];
 
+  function cargarLote(nombre: string, texto: string) {
+    const lectura = leerRadicados(texto);
+    if (!lectura.radicados.length && !lectura.repetidos.length && !lectura.invalidos.length) return setError("No encontramos radicados: el archivo está vacío.");
+    setError("");
+    setResultado(null);
+    setLote({ nombre, lectura });
+  }
+
+  async function leerArchivo(f: File) {
+    if (archivo.current) archivo.current.value = ""; // para poder elegir el mismo archivo otra vez
+    if (f.size > MAX_BYTES) return setError("El archivo pesa más de 2 MB. Deja solo la columna de radicados o pártelo en varios.");
+    const inicio = new Uint8Array(await f.slice(0, 4).arrayBuffer());
+    if (esExcelBinario(f.name, inicio))
+      return setError("Ese archivo es de Excel y aquí no se puede abrir. En Excel usa Archivo › Guardar como › CSV UTF-8, o copia la columna de radicados y pégala en el campo.");
+    try {
+      cargarLote(f.name, await f.text());
+    } catch {
+      setError("No pudimos leer el archivo. Guárdalo como CSV e inténtalo de nuevo.");
+    }
+  }
+
+  // Pegar una lista (de Excel, de un correo) en el campo del radicado la importa como un archivo.
+  function alPegar(e: React.ClipboardEvent<HTMLInputElement>) {
+    const texto = e.clipboardData.getData("text");
+    if (!/[\n\t;,]/.test(texto.trim())) return; // un solo radicado: lo maneja el campo
+    e.preventDefault();
+    const l = leerRadicados(texto);
+    if (l.radicados.length === 1 && !l.repetidos.length && !l.invalidos.length) {
+      setRad(l.radicados[0].radicado);
+      setAcceso(null);
+    } else cargarLote("Lista pegada", texto);
+  }
+
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
+    if (lote) return enviarLote();
     if (!completo) return setError("El radicado debe tener 23 dígitos.");
     if (repetido) return setError("Ese proceso ya está en tu lista.");
     if (elegido === "enlace" && enlace.trim() && !/^https:\/\/\S+$/.test(enlace.trim())) return setError("El enlace debe empezar por https://");
@@ -122,17 +162,43 @@ function ModalProceso({ cerrar }: { cerrar: () => void }) {
     setEnviando(false);
   }
 
+  const mios = new Set(procesos.map((p) => p.radicado));
+  const nuevos = lote ? lote.lectura.radicados.filter((r) => !mios.has(r.radicado)) : [];
+
+  async function enviarLote() {
+    if (resultado) {
+      cerrar();
+      return irA("procesos");
+    }
+    if (!nuevos.length) return;
+    setError("");
+    setEnviando(true);
+    try {
+      const r = await agregarLote(nuevos.map((x) => x.radicado));
+      if (r.sinCupo.length || r.invalidos) setResultado(r);
+      else {
+        cerrar();
+        irA("procesos", r.agregados.length === 1 ? { tipo: "proceso", id: r.agregados[0] } : undefined);
+      }
+    } catch (err) {
+      setError((err as Error).message);
+    }
+    setEnviando(false);
+  }
+
   return (
     <Dialog.Root open onOpenChange={(o) => !o && cerrar()}>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/20 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 supports-backdrop-filter:backdrop-blur-xs" />
         <Dialog.Popup className="fixed top-1/2 left-1/2 z-50 flex max-h-[92dvh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border bg-popover shadow-xl transition duration-150 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0">
           <form onSubmit={enviar} className="flex min-h-0 flex-col">
-            <div className="flex items-start justify-between gap-4 border-b px-6 pt-5 pb-4">
+            <div className="flex items-start justify-between gap-4 border-b px-4 pt-5 sm:px-6 pb-4">
               <div>
-                <Dialog.Title className="text-base font-semibold">Agregar proceso</Dialog.Title>
+                <Dialog.Title className="text-base font-semibold">{lote ? "Importar procesos" : "Agregar proceso"}</Dialog.Title>
                 <Dialog.Description className="mt-0.5 text-sm text-muted-foreground">
-                  Solo el radicado y cómo entras al expediente. Lo demás lo traemos de las fuentes oficiales.
+                  {lote
+                    ? "Del archivo solo se toma el radicado: lo demás no sale de tu equipo ni se guarda."
+                    : "Solo el radicado y cómo entras al expediente. Lo demás lo traemos de las fuentes oficiales."}
                 </Dialog.Description>
               </div>
               <Dialog.Close className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Cerrar">
@@ -140,7 +206,27 @@ function ModalProceso({ cerrar }: { cerrar: () => void }) {
               </Dialog.Close>
             </div>
 
-            <div className="space-y-5 overflow-y-auto px-6 py-5">
+            <div className="space-y-5 overflow-y-auto px-4 py-5 sm:px-6">
+              <input
+                ref={archivo}
+                type="file"
+                accept=".csv,.tsv,.txt,text/csv,text/plain,text/tab-separated-values"
+                className="sr-only"
+                tabIndex={-1}
+                aria-hidden
+                onChange={(e) => e.target.files?.[0] && leerArchivo(e.target.files[0])}
+              />
+              {lote ? (
+                <ResumenLote
+                  nombre={lote.nombre}
+                  lectura={lote.lectura}
+                  nuevos={nuevos}
+                  yaTienes={lote.lectura.radicados.length - nuevos.length}
+                  resultado={resultado}
+                  cambiar={() => archivo.current?.click()}
+                />
+              ) : (
+              <>
               <div className="space-y-1.5">
                 <label htmlFor="proc-rad" className="text-sm font-medium">
                   Número de radicado
@@ -151,6 +237,7 @@ function ModalProceso({ cerrar }: { cerrar: () => void }) {
                   inputMode="numeric"
                   placeholder="23 dígitos"
                   value={rad}
+                  onPaste={alPegar}
                   onChange={(e) => {
                     setRad(e.target.value);
                     setAcceso(null);
@@ -171,6 +258,18 @@ function ModalProceso({ cerrar }: { cerrar: () => void }) {
                 )}
                 {repetido && <p className="text-sm text-destructive">Ese proceso ya está en tu lista.</p>}
               </div>
+
+              {!info && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-dashed px-3 py-2.5 text-sm">
+                  <button type="button" onClick={() => archivo.current?.click()} className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline">
+                    <FileUp className="size-4" /> o sube un archivo
+                  </button>
+                  <span className="text-xs text-muted-foreground">(CSV o Excel guardado como CSV; también puedes pegar la lista en el campo)</span>
+                  <button type="button" onClick={descargarPlantilla} className="inline-flex items-center gap-1.5 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+                    <Download className="size-3.5" /> Descargar plantilla
+                  </button>
+                </div>
+              )}
 
               {info && !repetido && (
                 <fieldset className="space-y-1.5">
@@ -201,24 +300,153 @@ function ModalProceso({ cerrar }: { cerrar: () => void }) {
                   )}
                 </fieldset>
               )}
-              {error && !repetido && <p className="text-sm text-destructive">{error}</p>}
+              </>
+              )}
+              {error && !repetido && (
+                <p role="alert" className="text-sm text-destructive">
+                  {error}
+                </p>
+              )}
             </div>
 
-            <div className="flex items-center justify-between gap-2 border-t px-6 py-4">
-              <p className="text-xs text-muted-foreground">Se revisa en CPNU, SAMAI y Publicaciones.</p>
-              <div className="flex gap-2">
-                <Button type="button" variant="ghost" onClick={cerrar}>
-                  Cancelar
-                </Button>
-                <Button type="submit" disabled={enviando || !completo || repetido}>
-                  {enviando && <Loader2 className="animate-spin" />} {enviando ? "Agregando…" : "Agregar"}
-                </Button>
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3 border-t px-4 py-4 sm:px-6">
+              <p className="text-xs text-muted-foreground">{lote && nuevos.length > 1 ? "Se revisan por detrás en CPNU, SAMAI y Publicaciones." : "Se revisa en CPNU, SAMAI y Publicaciones."}</p>
+              <div className="ml-auto flex gap-2">
+                {lote && !resultado ? (
+                  <Button type="button" variant="ghost" onClick={() => (setLote(null), setError(""))}>
+                    Volver
+                  </Button>
+                ) : (
+                  !resultado && (
+                    <Button type="button" variant="ghost" onClick={cerrar}>
+                      Cancelar
+                    </Button>
+                  )
+                )}
+                {lote ? (
+                  <Button type="submit" disabled={enviando || (!resultado && !nuevos.length)}>
+                    {enviando && <Loader2 className="animate-spin" />}{" "}
+                    {resultado ? "Listo" : enviando ? "Agregando…" : nuevos.length === 1 ? "Agregar 1 proceso" : `Agregar ${nuevos.length} procesos`}
+                  </Button>
+                ) : (
+                  <Button type="submit" disabled={enviando || !completo || repetido}>
+                    {enviando && <Loader2 className="animate-spin" />} {enviando ? "Agregando…" : "Agregar"}
+                  </Button>
+                )}
               </div>
             </div>
           </form>
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+
+const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+
+/** Resumen antes de importar: cuántos sirven, cuántos se repiten y qué filas no se pudieron leer. */
+function ResumenLote({
+  nombre,
+  lectura,
+  nuevos,
+  yaTienes,
+  resultado,
+  cambiar,
+}: {
+  nombre: string;
+  lectura: LecturaRadicados;
+  nuevos: LecturaRadicados["radicados"];
+  yaTienes: number;
+  resultado: ResultadoLote | null;
+  cambiar: () => void;
+}) {
+  const repetidos = lectura.repetidos.length + yaTienes;
+  const filasInvalidas = lectura.invalidos.map((x) => x.fila);
+  const verFilas = (filas: number[]) => (filas.length > 6 ? `${filas.slice(0, 6).join(", ")}…` : filas.join(", "));
+
+  if (resultado)
+    return (
+      <div className="space-y-2 text-sm" role="status">
+        <p>
+          {resultado.agregados.length ? (
+            <>
+              Se {resultado.agregados.length === 1 ? "agregó" : "agregaron"} <strong>{plural(resultado.agregados.length, "proceso", "procesos")}</strong>; se revisan por detrás.
+            </>
+          ) : (
+            "No se agregó ningún proceso."
+          )}
+        </p>
+        {resultado.sinCupo.length > 0 && (
+          <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+            {plural(resultado.sinCupo.length, "radicado no se agregó", "radicados no se agregaron")}. {resultado.aviso}
+          </p>
+        )}
+        {resultado.yaEstaban.length > 0 && <p className="text-muted-foreground">{plural(resultado.yaEstaban.length, "ya estaba", "ya estaban")} en tu lista.</p>}
+        {resultado.invalidos > 0 && <p className="text-muted-foreground">El servidor rechazó {plural(resultado.invalidos, "radicado no válido", "radicados no válidos")}.</p>}
+      </div>
+    );
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3 rounded-md bg-muted px-3 py-2 text-sm">
+        <span className="min-w-0 truncate" title={nombre}>
+          {nombre}
+        </span>
+        <button type="button" onClick={cambiar} className="shrink-0 text-xs font-medium text-primary hover:underline">
+          Cambiar archivo
+        </button>
+      </div>
+
+      <p className="text-sm" role="status">
+        <strong>{plural(nuevos.length, "radicado válido", "radicados válidos")}</strong>
+        {" · "}
+        {plural(repetidos, "repetido", "repetidos")}
+        {" · "}
+        <span className={filasInvalidas.length ? "text-destructive" : undefined}>
+          {plural(filasInvalidas.length, "inválido", "inválidos")}
+          {filasInvalidas.length > 0 && ` (${filasInvalidas.length === 1 ? "fila" : "filas"} ${verFilas(filasInvalidas)})`}
+        </span>
+      </p>
+
+      {repetidos > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {[yaTienes && `${plural(yaTienes, "ya está", "ya están")} en tu lista`, lectura.repetidos.length && `${plural(lectura.repetidos.length, "se repite", "se repiten")} en el archivo`]
+            .filter(Boolean)
+            .join(" y ")}
+          : no se agregan dos veces.
+        </p>
+      )}
+
+      {nuevos.length > 0 && (
+        <ul aria-label="Radicados que se van a agregar" className="max-h-40 space-y-0.5 overflow-y-auto rounded-md border px-3 py-2 font-mono text-xs tabular-nums sm:max-h-48">
+          {nuevos.map((r) => (
+            <li key={r.radicado} className="flex justify-between gap-3">
+              <span className="break-all">{formatoRadicado(r.radicado)}</span>
+              <span className="shrink-0 font-sans text-muted-foreground">fila {r.fila}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {lectura.invalidos.length > 0 && (
+        <details className="text-xs">
+          <summary className="cursor-pointer text-muted-foreground hover:text-foreground">Por qué no se leyeron {lectura.invalidos.length === 1 ? "esa fila" : "esas filas"}</summary>
+          <ul className="mt-1.5 space-y-1">
+            {lectura.invalidos.slice(0, 20).map((x) => (
+              <li key={x.fila}>
+                <span className="font-medium">Fila {x.fila}:</span> {x.motivo}
+              </li>
+            ))}
+            {lectura.invalidos.length > 20 && <li className="text-muted-foreground">y {lectura.invalidos.length - 20} más.</li>}
+          </ul>
+        </details>
+      )}
+
+      {lectura.truncado && <p className="text-xs text-amber-700">Solo se leyeron los primeros {MAX_RADICADOS} radicados. Parte el archivo para importar el resto.</p>}
+      {process.env.NEXT_PUBLIC_DEMO_JURADO === "1" && nuevos.length > 0 && (
+        <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">En la demo hay un tope de procesos nuevos por cuenta: los que no quepan te los indicamos al agregar.</p>
+      )}
+    </div>
   );
 }
 
