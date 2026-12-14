@@ -15,9 +15,11 @@ import { asegurarProceso, filaAProceso, paraMostrar, procesosDe } from '../servi
 import { borradorPedirAcceso } from '../servicios/borrador.js';
 import { capacidades } from '../servicios/capacidades.js';
 import { descubrirSamaiPorNombre } from '../connectors/croma/apoyo.js';
+import { rutasGmail } from './gmail.js';
 
 export async function rutas(app: FastifyInstance) {
   app.get('/api/salud', async () => ({ ok: true }));
+  await app.register(rutasGmail); // Gmail de solo lectura: api/gmail.ts
 
   // Qué funciones opcionales están configuradas en este servidor: el front oculta las que no.
   app.get('/api/capacidades', async () => capacidades());

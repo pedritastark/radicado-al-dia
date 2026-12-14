@@ -225,6 +225,24 @@ CREATE TABLE IF NOT EXISTS bitacora (
   detalle TEXT,
   fecha TEXT NOT NULL
 );
+
+-- Correos oficiales ya procesados, para ofrecer respuestas de trámite (borradores que la abogada envía).
+-- Sin asunto ni cuerpo: tipo de lista cerrada, fecha, radicado y la dirección oficial del despacho que lo envió.
+CREATE TABLE IF NOT EXISTS mensajes_correo (
+  usuario_id TEXT NOT NULL,
+  id_mensaje TEXT NOT NULL,
+  origen TEXT NOT NULL,           -- carpeta | gmail
+  radicado TEXT NOT NULL,
+  id_evento TEXT,                 -- id_externo de la novedad que generó (fuente 'correo'), si generó una
+  remitente TEXT,                 -- solo si es de un dominio oficial de la Rama
+  tipo TEXT NOT NULL,             -- citacion_audiencia | expediente_compartido | notificacion_providencia | requerimiento | acuse | otro
+  pide_algo INTEGER NOT NULL DEFAULT 0,
+  leido_ia INTEGER NOT NULL DEFAULT 0,
+  fecha TEXT NOT NULL,
+  audiencia TEXT,                 -- fecha y hora de la audiencia citada, si consta
+  con_sala INTEGER NOT NULL DEFAULT 0, -- el correo trae el enlace de conexión
+  PRIMARY KEY (usuario_id, id_mensaje)
+);
 `;
 
 // Columnas agregadas después: se suman a las bases que ya existen.

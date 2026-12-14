@@ -44,6 +44,8 @@ export interface BandejaCtx extends Omit<DatosBandeja, "aviso" | "ultimaRevision
   cambiarTarea: (id: string, c: import("@/lib/api").CambioTarea) => void;
   /** Inicia una revisión de fuentes. Sigue por detrás mientras `actualizando` sea true. */
   ejecutar: () => void;
+  /** Vuelve a pedir la bandeja (p. ej., al terminar de leer el Gmail conectado). */
+  recargar?: () => Promise<void>;
 }
 
 export const Ctx = createContext<BandejaCtx | null>(null);

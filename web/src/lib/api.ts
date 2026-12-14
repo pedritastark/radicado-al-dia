@@ -164,3 +164,27 @@ export function getCapacidades(): Promise<Capacidades> {
     return SIN_CAPACIDADES;
   }));
 }
+
+/** Gmail de solo lectura. La app no envía nada: solo lee los correos de la Rama Judicial. */
+export interface EstadoGmail {
+  disponible: boolean;
+  automaticoDisponible: boolean;
+  conectado: boolean;
+  correo: string | null;
+  automatico: boolean;
+  ultimaLectura: string | null;
+  leyendo: boolean;
+}
+export const getEstadoGmail = () => pedir<EstadoGmail>("GET", "/gmail/estado");
+/**
+ * Conectar es una navegación a Google y no lleva la sesión: se pide un pase de un solo uso (vence en un minuto)
+ * y se navega con él. La sesión nunca va en la URL.
+ */
+export async function conectarGmail(automatico: boolean) {
+  const { pase } = await pedir<{ pase: string }>("POST", "/gmail/pase");
+  // Va al backend (o al proxy /api del front), que redirige a Google: no es una página de Next.
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  window.location.href = `${BASE}/api/gmail/conectar?pase=${encodeURIComponent(pase)}${automatico ? "&automatico=1" : ""}`;
+}
+export const buscarEnGmail = () => pedir<{ iniciada: boolean }>("POST", "/gmail/buscar");
+export const desconectarGmail = () => pedir<{ ok: boolean; revocado: boolean }>("POST", "/gmail/desconectar");

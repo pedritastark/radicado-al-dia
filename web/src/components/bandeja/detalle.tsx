@@ -56,6 +56,7 @@ import { Pill, tonoUrgencia } from "./pill";
 import { TareasDelProceso, tipoSugerido } from "./tareas";
 import { DespuesDelMemorial } from "./decisiones-memorial";
 import { HitoFicha } from "./hito";
+import { BotonesRespuesta } from "./buzon";
 
 /** Un enlace con aspecto de botón. cn resuelve los bordes que se pisan entre variantes, igual que en <Button>. */
 const boton = (v: Parameters<typeof buttonVariants>[0]) => cn(buttonVariants(v));
@@ -655,6 +656,7 @@ export function AccionesNovedad({ n }: { n: Novedad }) {
           <FileText /> Documento
         </a>
       )}
+      <BotonesRespuesta n={n} />
       <Button variant="outline" size="sm" onClick={() => nuevaTarea(n.procesoId, { tipo: tipoSugerido(n), desde: n.titulo })}>
         <ListPlus /> Crear tarea
       </Button>

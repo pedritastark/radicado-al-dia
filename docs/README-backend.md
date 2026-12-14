@@ -413,3 +413,39 @@ Meta del reto: **< 2 minutos** para saber qué cambió y qué requiere atención
 - ¿Se puede usar la **API de la CPNU en vivo** en la demo? ¿Con qué límite?
 - ¿El login debe ser **OAuth real** (Gmail u Outlook) o basta simularlo?
 - ¿Cómo marca el set los **procesos con reserva**?
+
+---
+
+## Gmail conectado (solo lectura) y respuestas de trámite
+
+Idea tomada de VIGILO (MIT). Código: `backend/src/correo/gmail.ts` (consentimiento, canje, renovación, revocación, búsqueda y decodificación), `correo/ia.ts` (lectura con IA y validación literal), `correo/respuestas.ts` (plantillas, puras), `servicios/gmail.ts` y `api/gmail.ts`. Aparte del ingreso con Google: consentimiento, PKCE y `state` propios.
+
+- **Permiso:** `openid email https://www.googleapis.com/auth/gmail.readonly`. Nunca se pide permiso de envío.
+- **Token de acceso:** solo en memoria (vence en una hora; si el servidor se reinicia, se vuelve a conectar).
+- **Revisión automática** (casilla): pide `access_type=offline` + `prompt=consent` solo si hay `TOKENS_LLAVE`. La llave de renovación se guarda cifrada con AES-256-GCM en `buzones.renovacion_cifrada`; con ella cada corrida saca un token nuevo. Si Google la rechaza (`invalid_grant`), se borra y la corrida avisa "Gmail retiró el permiso".
+- **Qué se lee:** `newer_than:30d` de los dominios de `config.correo.dominiosOficiales` y lo que la abogada se reenvió desde su cuenta mencionándolos (`from:me`). Hasta 100 mensajes, `format=full`; texto plano o HTML sin etiquetas, en memoria. Los adjuntos no se descargan. Un correo que dice ser de la Rama sin SPF/DKIM/DMARC aprobado por Gmail (`Authentication-Results`) se bloquea.
+- **Tubería:** los correos de Gmail entran a `procesarBuzon` junto con los de la carpeta, con la misma regla de destinatario (`to`/`cc`/`delivered-to` = correo con que ingresó o correo conectado). Se lee al conectar y con "Buscar ahora"; en cada corrida solo con revisión automática. Actualiza `buzones.ultima_lectura`. Si Gmail falla, va a `avisos` de la corrida y lo demás sigue.
+- **IA** (solo con `ANTHROPIC_API_KEY`, esfuerzo `low`, máximo 10 por corrida, sin IA en reservados): correos oficiales con radicado que `clasificar.ts` deja como `otro_oficial`. El texto va por `tapar()`. El modelo devuelve solo listas cerradas: `tipo` (citacion_audiencia, expediente_compartido, notificacion_providencia, requerimiento, acuse, otro), `pideAlgo` y propuestas de audiencia. Fecha, hora y enlace deben estar escritos en el correo y se vuelven a leer en código; si no coinciden, se descartan (la hora queda vacía). Las válidas van a `propuestas_audiencia` (origen `correo`, `fuente_url` = `https://mail.google.com/mail/u/0/#all/<id>`): no entran solas a la agenda. Cada correo se lee una vez (`lecturas_ia`). La novedad dice el tipo con el rótulo "Leído con IA: verifica en la fuente".
+- **Metadatos guardados:** tabla `mensajes_correo` (tipo, fecha, radicado, fecha de audiencia, si trae sala y la dirección oficial que lo envió). Nunca asunto ni cuerpo.
+
+### Endpoints
+
+| Método | Ruta | Sesión | Qué hace |
+|---|---|---|---|
+| POST | `/api/gmail/pase` | sí | `{ pase }`: aleatorio, de un solo uso, vence en 1 min. 503 si Google no está configurado |
+| GET | `/api/gmail/conectar?pase=…&automatico=1` | pase | 302 a Google. El navegador no manda `Authorization` en una navegación: por eso el pase, y la sesión nunca va en una URL |
+| GET | `/api/oauth/gmail/callback` | state | Canjea, guarda y lee el buzón por detrás; vuelve a `{OAUTH_URL_BASE}/bandeja?gmail=conectado\|cancelado\|sin_permiso\|vencido\|error` |
+| GET | `/api/gmail/estado` | sí | `{ disponible, automaticoDisponible, conectado, correo, automatico, ultimaLectura, leyendo }` |
+| POST | `/api/gmail/buscar` | sí | "Buscar ahora" por detrás: `{ iniciada: true }`; 409 si no está conectado |
+| POST | `/api/gmail/desconectar` | sí | Revoca en Google (`oauth2.googleapis.com/revoke`) y borra el buzón: `{ ok, revocado }` |
+| GET | `/api/gmail/borradores?mensaje=<id>` | sí | `{ enGmail, borradores[] }` de un correo; 404 si no admite respuesta |
+
+Las rutas de conectar y del callback no se escriben en el log (llevan el pase o el código en la URL).
+
+### Respuestas de trámite (`Novedad.respuestaCorreo`)
+
+Las novedades que llegaron por correo traen `respuestaCorreo: { enGmail: string | null, borradores: BorradorRespuesta[] }` con `BorradorRespuesta = { accion, titulo, para, asunto, cuerpo, faltan, gmail, mailto }`. Acciones: `confirmar_recibo`, `confirmar_asistencia`, `pedir_enlace_audiencia` (si el correo no trae sala), `pedir_enlace_expediente` (no en lo contencioso: va por la ventanilla de SAMAI) y `enviar_datos_contacto`. Requerimientos y acuses no tienen plantilla. El texto lo arma la plantilla con lo que consta (radicado, despacho, fechas) y lo desconocido entre [corchetes]; el modelo no escribe ni elige destinatario. `para` es el remitente oficial (salvo buzones que solo envían, como SAMAI) o el correo del despacho del proceso; si ninguno es de un dominio oficial, no hay borradores. `gmail` abre la redacción de Gmail (`https://mail.google.com/mail/?view=cm&to=…&su=…&body=…`) y `mailto` cualquier programa de correo. **La app no envía nada.**
+
+### Configuración
+
+`GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` (cliente OAuth web de Google Cloud con la API de Gmail habilitada y el alcance `gmail.readonly` en la pantalla de consentimiento), redirect URI autorizada `{OAUTH_URL_BASE}/api/oauth/gmail/callback`, y para la revisión automática `TOKENS_LLAVE` (`openssl rand -base64 32`). Cambiar `TOKENS_LLAVE` obliga a volver a conectar. Pruebas: `npx tsx --test src/correo/gmail.test.ts src/correo/ia.test.ts src/correo/respuestas.test.ts` (servidor de Gmail falso y `modeloSimulado`).

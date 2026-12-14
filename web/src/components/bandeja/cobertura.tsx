@@ -29,6 +29,7 @@ import {
 } from "@/lib/data";
 import { ultimaActuacionDe } from "@/lib/estado-procesal";
 import { IndicadorAcceso, useBandeja } from "./estado";
+import { TarjetaBuzon } from "./buzon";
 
 const ICONO: Record<EstadoMedio, { icono: React.ElementType; clase: string }> = {
   ok: { icono: Check, clase: "text-emerald-700" },
@@ -285,6 +286,8 @@ export function Cobertura() {
       </section>
 
       <FuentesYDespachos recargar={actualizando ? null : (ultimaRevision ?? "")} />
+
+      <TarjetaBuzon />
 
       <Sheet open={!!abierto} onOpenChange={(o) => !o && setAbierto(null)}>
         <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
