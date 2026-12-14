@@ -55,6 +55,9 @@ CREATE TABLE IF NOT EXISTS eventos (
   documentos TEXT,                -- JSON con enlaces oficiales a los PDF; nunca el nombre ni el archivo
   consecutivo INTEGER,            -- orden de registro en la fuente (consActuacion en la CPNU, sequence en SAMAI); null = la fuente no lo da
   instancia TEXT,                 -- dónde corre ese consecutivo: idProceso en la CPNU, corporación en SAMAI
+  -- JSON { estado?: { fecha, numero?, enlace }, providencia?: { fecha, enlace, fuente } }: el estado que notificó la
+  -- decisión y el PDF de la providencia. Solo fechas, número y enlaces oficiales; nunca el nombre del archivo.
+  enlace_notificacion TEXT,
   creado TEXT NOT NULL,
   UNIQUE (usuario_id, fuente, id_externo)
 );
@@ -192,4 +195,5 @@ export const COLUMNAS_NUEVAS: [tabla: string, columna: string, tipo: string][] =
   ['eventos', 'consecutivo', 'INTEGER'],
   ['eventos', 'instancia', 'TEXT'],
   ['solicitudes', 'id_origen', 'TEXT'],
+  ['eventos', 'enlace_notificacion', 'TEXT'],
 ];

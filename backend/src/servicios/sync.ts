@@ -10,7 +10,7 @@ import { publicacionesProcesales } from '../connectors/publicaciones.js';
 import { leerMockCe } from '../connectors/mock-ce.js';
 import { procesarBuzon, type ResumenCorreos } from '../correo/procesar.js';
 import { asegurarProceso, completarDespachos, procesosDe } from './procesos.js';
-import { guardarAudiencia, guardarEvento, guardarResultado } from './novedades.js';
+import { enlazarDecisiones, guardarAudiencia, guardarEvento, guardarResultado } from './novedades.js';
 import { enviarAvisosNuevos } from './avisos.js';
 
 // Conectores activos. La CPNU se consulta por su API pública; en modo fixtures se leen los datos guardados, sin red.
@@ -119,9 +119,17 @@ export async function ejecutarCorrida(usuarioId: string, modo = 'completa', solo
         }
       }
       res.segundos![c.fuente] = Math.round((Date.now() - t0) / 1000);
+      return resultados;
     };
     const [cpnu, samai, publicaciones] = conectores();
-    await Promise.all([revisar(cpnu).then(() => revisar(publicaciones)), revisar(samai)]);
+    // Cada decisión de la CPNU con el estado que la notificó y su providencia, con lo que ya trajeron las dos fuentes.
+    const enlazar = async () => {
+      const deCpnu = await revisar(cpnu);
+      const dePublicaciones = await revisar(publicaciones);
+      try { enlazarDecisiones(usuarioId, deCpnu, dePublicaciones); }
+      catch (e) { console.error('Enlace de providencias:', e); } // no detiene la corrida: las novedades ya quedaron guardadas
+    };
+    await Promise.all([enlazar(), revisar(samai)]);
     procesos = misProcesos();
     // 4. SIUGJ queda fuera del alcance del reto: no se le asigna una fila de cobertura propia.
     // 5. Ciudad y correo de los juzgados nuevos, del directorio oficial.

@@ -2,6 +2,8 @@ import { db, nuevoId, ahora } from '../db/index.js';
 import { categorizar, esDestacada, notificadoA } from '../domain/clasificar.js';
 import { derivarMemoriales } from '../domain/memoriales.js';
 import { hoyBogota, sumarDias } from '../domain/fechas.js';
+import { combinarEnlaces, enlazarProvidencia, esDecision, type EnlaceProvidencia } from '../domain/enlace-providencia.js';
+import { urlBusqueda } from '../connectors/publicaciones.js';
 import type { CategoriaEvento, Fuente } from '../domain/tipos.js';
 import type { Actuacion, ResultadoConsulta } from '../connectors/tipos.js';
 import { actualizarDatos } from './procesos.js';
@@ -21,6 +23,7 @@ interface NuevoEvento {
   documentos?: string[];
   consecutivo?: number | null;
   instancia?: string | null;
+  enlace?: EnlaceProvidencia;
 }
 
 // Inserta si no existe (la unicidad es usuario + fuente + id externo). Devuelve true si es nuevo.
@@ -40,7 +43,42 @@ export function guardarEvento(usuarioId: string, e: NuevoEvento): boolean {
     db.prepare(`UPDATE eventos SET consecutivo = ?, instancia = ? WHERE usuario_id = ? AND fuente = ? AND id_externo = ? AND consecutivo IS NULL`)
       .run(e.consecutivo, e.instancia ?? null, usuarioId, e.fuente, e.idExterno);
   }
+  if (e.enlace) guardarEnlace(usuarioId, e.fuente, e.radicado, e.idExterno, e.enlace);
   return r.changes > 0;
+}
+
+// Estado y providencia de una decisión. Lo ya encontrado en Publicaciones no se pierde si hoy solo respondió la CPNU.
+function guardarEnlace(usuarioId: string, fuente: Fuente, radicado: string, idExterno: string, nuevo: EnlaceProvidencia) {
+  if (!nuevo.estado && !nuevo.providencia) return;
+  const fila = db.prepare('SELECT id, enlace_notificacion FROM eventos WHERE usuario_id = ? AND fuente = ? AND radicado = ? AND id_externo = ?')
+    .get(usuarioId, fuente, radicado, idExterno) as { id: string; enlace_notificacion: string | null } | undefined;
+  if (!fila) return;
+  const combinado = JSON.stringify(combinarEnlaces(fila.enlace_notificacion ? JSON.parse(fila.enlace_notificacion) : null, nuevo));
+  if (combinado !== fila.enlace_notificacion) db.prepare('UPDATE eventos SET enlace_notificacion = ? WHERE id = ?').run(combinado, fila.id);
+}
+
+/**
+ * Une cada decisión de la CPNU con el estado que la notificó y con su providencia (PDF).
+ * Usa solo lo ya descargado en esta corrida: las actuaciones de la CPNU (con sus documentos) y las publicaciones que
+ * leyó el conector de Publicaciones para el despacho. No hace peticiones: si Publicaciones falló, sale de la CPNU.
+ */
+export function enlazarDecisiones(usuarioId: string, cpnu: ResultadoConsulta[], publicaciones: ResultadoConsulta[]): number {
+  const leidas = new Map(publicaciones.map((r) => [r.radicado, r.estado === 'ok' ? r.publicaciones ?? null : null]));
+  let enlazadas = 0;
+  for (const r of cpnu) {
+    if (r.estado !== 'ok' || r.proceso.reservado || !r.actuaciones.some((a) => esDecision(a.tipo))) continue;
+    const despacho = r.proceso.codigoDespacho ?? (db.prepare('SELECT codigo_despacho FROM procesos WHERE usuario_id = ? AND radicado = ?')
+      .get(usuarioId, r.radicado) as { codigo_despacho: string | null } | undefined)?.codigo_despacho ?? r.radicado.slice(0, 12);
+    const opciones = { radicado: r.radicado, enlaceBusqueda: (f: string) => urlBusqueda(despacho, sumarDias(f, -1), sumarDias(f, 5), 1) };
+    for (const a of r.actuaciones) {
+      if (!esDecision(a.tipo)) continue;
+      const enlace = enlazarProvidencia(a, r.actuaciones, leidas.get(r.radicado) ?? null, opciones);
+      if (!enlace.estado && !enlace.providencia) continue;
+      guardarEnlace(usuarioId, 'cpnu', r.radicado, a.idExterno, enlace);
+      enlazadas++;
+    }
+  }
+  return enlazadas;
 }
 
 // Si la misma citación vuelve con otra hora o enlace, se actualiza.
@@ -66,7 +104,7 @@ export function guardarResultado(usuarioId: string, fuente: Fuente, res: Resulta
       radicado: res.radicado, fuente, idExterno: a.idExterno, tipo: a.tipo, fecha: a.fecha,
       tieneDocumentos: a.tieneDocumentos, documentos: a.documentos, consecutivo: a.consecutivo, instancia: a.instancia,
       urlFuente: a.urlFuente, terminoRegistrado: a.terminoRegistrado,
-      notificadoAUsted: notificadoA(nombreAbogado, a.anotacion),
+      notificadoAUsted: notificadoA(nombreAbogado, a.anotacion), enlace: a.enlace,
       visto: !yaVisto && a.fecha < corte,
     });
     if (esNueva) nuevas++;

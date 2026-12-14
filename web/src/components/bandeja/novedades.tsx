@@ -20,6 +20,7 @@ import {
 import { GRUPOS_NOVEDAD, ORDEN_GRUPOS, grupoDe, type GrupoNovedad } from "@/lib/grupos-novedad";
 import { diasHasta, fechaCorta, nombreFuente, textoAcceso, type Novedad } from "@/lib/data";
 import { AccionesNovedad, tituloNovedad } from "./detalle";
+import { LineaNotificacion } from "./notificacion";
 import { FiltroDestacados, IndicadorAcceso, useBandeja } from "./estado";
 import { coincide } from "./listas";
 
@@ -315,6 +316,11 @@ function ItemNovedad({ n, abierta, onAbrir, onListo }: { n: Novedad; abierta: bo
         {abierta && (
           <div className="flex flex-wrap gap-2 border-t border-primary/10 px-2 pt-2.5 pb-3">
             <AccionesNovedad n={n} />
+          </div>
+        )}
+        {abierta && !p.reserva && (n.estadoNotificacion || n.providencia) && (
+          <div className="-mt-1 px-2 pb-3">
+            <LineaNotificacion n={n} />
           </div>
         )}
         <button

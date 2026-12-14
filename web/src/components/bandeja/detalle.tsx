@@ -51,6 +51,7 @@ import {
 } from "@/lib/data";
 import { IndicadorAcceso, useBandeja } from "./estado";
 import { LineaDeTiempo } from "./linea-tiempo";
+import { LineaNotificacion } from "./notificacion";
 import { Pill, tonoUrgencia } from "./pill";
 import { TareasDelProceso, tipoSugerido } from "./tareas";
 import { DespuesDelMemorial } from "./decisiones-memorial";
@@ -77,6 +78,7 @@ export function Detalle() {
     const p = buscar(n.procesoId);
     return (
       <Marco eyebrow={`${fechaLarga(n.fecha, false)} · ${nombreFuente(n.fuente)}`} titulo={tituloNovedad(n, p)} proceso={p} acciones={<AccionesNovedad n={n} />}>
+        {!p.reserva && <LineaNotificacion n={n} />}
         {(p.acceso.estado === "vencido" || p.acceso.estado === "por_vencer") && <AvisoAcceso p={p} />}
       </Marco>
     );

@@ -3,8 +3,9 @@ import { join } from 'node:path';
 import { config } from '../config.js';
 import { db, ahora } from '../db/index.js';
 import { diasEntre, hoyBogota, sumarDias } from '../domain/fechas.js';
-import { armarPublicacion, leerDocumentos, leerLista, menciona, sinIdentificar, type Publicacion, type PublicacionLista } from '../domain/publicaciones.js';
+import { armarPublicacion, leerDatosEstado, leerDocumentos, leerLista, menciona, sinIdentificar, type Publicacion, type PublicacionLista } from '../domain/publicaciones.js';
 import type { Proceso } from '../domain/tipos.js';
+import { esDecision } from '../domain/enlace-providencia.js';
 import type { Actuacion, ConectorNovedades, ResultadoConsulta } from './tipos.js';
 import { esperar } from './tipos.js';
 
@@ -53,7 +54,9 @@ async function detalle(p: PublicacionLista, despacho: string): Promise<Publicaci
   const guardada = db.prepare('SELECT datos FROM publicaciones WHERE id = ?').get(p.id) as { datos: string } | undefined;
   // Los despachos a veces agregan archivos después: las de los últimos 3 días se vuelven a abrir.
   if (guardada && diasEntre(p.fecha, hoyBogota()) > 3) return JSON.parse(guardada.datos);
-  const completa = armarPublicacion(p, leerDocumentos(await pagina(p.url), portal));
+  // La misma página trae los archivos y el número y la fecha del estado: ninguna petición más.
+  const html = await pagina(p.url);
+  const completa = armarPublicacion(p, leerDocumentos(html, portal), leerDatosEstado(html));
   db.prepare('INSERT OR REPLACE INTO publicaciones (id, despacho, fecha, datos, leida) VALUES (?,?,?,?,?)')
     .run(p.id, despacho, p.fecha, JSON.stringify(completa), ahora());
   return completa;
@@ -86,7 +89,16 @@ function novedadesDe(p: Proceso, publicaciones: Publicacion[]): Actuacion[] {
   const base = { orden: 0, anotacion: null, tieneDocumentos: true };
   return publicaciones.flatMap((pub): Actuacion[] => {
     const docs = pub.docs.filter((d) => menciona(d.refs, p.radicado));
-    if (docs.length) return docs.map((d) => ({ ...base, idExterno: `${d.url}#${p.radicado}`, fecha: pub.fecha, tipo: d.titulo, urlFuente: d.url, documentos: [d.url] }));
+    if (docs.length) return docs.map((d) => ({
+      ...base, idExterno: `${d.url}#${p.radicado}`, fecha: pub.fecha, tipo: d.titulo, urlFuente: d.url, documentos: [d.url],
+      // Una decisión publicada en un estado: ese estado la notificó y el archivo es su providencia.
+      ...(pub.esEstado && esDecision(d.titulo) && {
+        enlace: {
+          estado: { fecha: pub.fechaEstado ?? pub.fecha, ...(pub.numero && { numero: pub.numero }), enlace: pub.url, publicado: true },
+          providencia: { fecha: pub.fecha, enlace: d.url, fuente: 'publicaciones' as const },
+        },
+      }),
+    }));
     if (menciona(pub.refs, p.radicado)) return [{ ...base, idExterno: `${pub.id}#${p.radicado}`, fecha: pub.fecha, tipo: pub.tipo || 'Publicación del despacho', urlFuente: pub.url }];
     if (sinIdentificar(pub)) return [{ ...base, idExterno: `${pub.id}#${p.radicado}`, fecha: pub.fecha, tipo: 'Estado del despacho sin número de proceso: revíselo', urlFuente: pub.url }];
     return [];
@@ -119,7 +131,7 @@ export const publicacionesProcesales: ConectorNovedades = {
         for (const p of suyos) {
           const actuaciones = novedadesDe(p, publicaciones);
           const detalle = `Publicaciones del despacho en ${diasAtras} días: ${publicaciones.length}. Para revisar: ${actuaciones.length}.`;
-          salida.push({ radicado: p.radicado, estado: 'ok', proceso: {}, actuaciones, detalle });
+          salida.push({ radicado: p.radicado, estado: 'ok', proceso: {}, actuaciones, detalle, publicaciones });
         }
         caidos = 0;
       } catch (e) {

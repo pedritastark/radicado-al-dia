@@ -54,6 +54,10 @@ export interface Novedad {
   documento?: { nombre: string; estado: "enlace"; origen: Fuente; url: string; enlaces: string[] };
   /** Fechas que registró el despacho. Se muestran tal cual: la app no calcula términos. */
   terminoRegistrado?: { inicio: string; fin: string; nota: string };
+  /** Decisiones: el estado que la notificó. Sin número, el enlace lleva a la búsqueda oficial de ese día. */
+  estadoNotificacion?: { fecha: string; numero?: string; enlace: string };
+  /** Decisiones: el PDF de la providencia en la fuente oficial. Nunca se muestra el nombre del archivo. */
+  providencia?: { fecha: string; enlace: string; fuente: "publicaciones" | "cpnu" };
 }
 
 /**
