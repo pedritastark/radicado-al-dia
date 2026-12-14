@@ -56,6 +56,7 @@ import { Pill, tonoUrgencia } from "./pill";
 import { TareasDelProceso, tipoSugerido } from "./tareas";
 import { DespuesDelMemorial } from "./decisiones-memorial";
 import { HitoFicha } from "./hito";
+import { AsistenteBoton } from "./asistente";
 
 /** Un enlace con aspecto de botón. cn resuelve los bordes que se pisan entre variantes, igual que en <Button>. */
 const boton = (v: Parameters<typeof buttonVariants>[0]) => cn(buttonVariants(v));
@@ -711,6 +712,7 @@ function DetalleProceso({ p }: { p: Proceso }) {
             <History /> Ver historial
           </Button>
           <EstrellaBoton p={p} />
+          <AsistenteBoton p={p} />
         </>
       }
     >

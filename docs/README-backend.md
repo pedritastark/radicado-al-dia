@@ -344,6 +344,19 @@ type BorradorAcceso =
 
 **No hay código del SGDE.** Ese código lo valida el SGDE, no esta app. Tampoco se verifica que el correo esté en el Registro Nacional de Abogados ni que sea de quien ingresa: es un punto pendiente antes de usar datos de abogados reales. Mientras tanto, el API solo responde al computador donde corre (`API_HOST=localhost`).
 
+### 4.1 Asistente del caso (IA)
+
+| Acción en la UI | Método | Ruta | Cuerpo → respuesta |
+|---|---|---|---|
+| "Preguntar sobre este proceso" (ficha del proceso) | POST | `/api/procesos/:radicado/preguntar` | `{ pregunta, historial? }` → `{ parrafos: [{ texto, citas: [{ id, tipo, fecha, enlace }] }], fueraDeAlcance, sinDatos, descartados, aviso }` |
+
+- Responde sobre **un** proceso solo con lo que LitiGO tiene registrado: datos del proceso (radicado, despacho, ciudad, fuente), actuaciones (id, tipo, fecha, fuente, categoría, enlace y, si las hay, las fechas de término **registradas por el despacho**), audiencias de la agenda, accesos (sin el enlace), memoriales con su etapa y la cobertura de hoy por fuente. Nada de anotaciones, nombres ni contenido de documentos. Código: `backend/src/domain/asistente.ts` (material, instrucciones, filtro), `backend/src/servicios/asistente.ts`, `backend/src/api/asistente.ts`. Idea tomada de VIGILO (MIT).
+- `pregunta`: hasta 500 caracteres. `historial`: `[{ pregunta, respuesta }]`, se usan los últimos 6 turnos; viajan como contexto citado, no como turnos del modelo. La pregunta y el historial pasan por `sinNombres` antes de ir al modelo. **No se guardan** ni se imprimen: en la bitácora (`accion: 'asistente'`) quedan solo el radicado y conteos (`turnos`, `parrafos`, `descartados`, `fueraDeAlcance`, `sinDatos`).
+- Cada párrafo cita ids de actuaciones, audiencias, memoriales o accesos del caso. Los párrafos sin una cita válida (o con ids inventados) se descartan y se cuentan en `descartados`; el texto de los que quedan pasa otra vez por `sinNombres`. `citas[].enlace` es la fuente oficial de la actuación, el enlace de la audiencia o `null`; `citas[].id` es el de la novedad o la audiencia en `/api/bandeja` cuando coincide.
+- `fueraDeAlcance: true`: la pregunta pedía valoración jurídica, estrategia, probabilidades o cálculo de términos. `sinDatos: true`: lo pedido no está en lo registrado (también si no quedó ningún párrafo).
+- Errores: `404` si el proceso no es del usuario, `403` `"Proceso con reserva: el asistente no lo consulta"` (regla `esReservado`), `400` si la pregunta está vacía o es larga, `503` si el modelo no está disponible (sin `ANTHROPIC_API_KEY`, o falló). El front solo muestra el botón si `GET /api/capacidades` trae `ia: true` y el proceso no es reservado.
+- Pruebas (sin red, con `modeloSimulado` y base temporal): `cd backend && npx tsx --test src/domain/asistente.test.ts src/servicios/asistente.test.ts`.
+
 ---
 
 ## 5. Cómo está conectado el front
