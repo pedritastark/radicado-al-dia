@@ -25,6 +25,8 @@ export interface BandejaCtx extends Omit<DatosBandeja, "aviso" | "ultimaRevision
   confirmarSolicitudAcceso: (procesoId: string) => void;
   /** Falla si el radicado no es válido. */
   agregarProceso: (radicado: string, acceso?: { enlace: string; vence: string | null }) => Promise<void>;
+  /** Varios radicados a la vez (importar desde un archivo). Respeta el tope del modo jurado: lo que no cupo vuelve en `sinCupo`. */
+  agregarLote: (radicados: string[]) => Promise<import("@/lib/api").ResultadoLote>;
   /** Pone o quita la estrella de un proceso. */
   destacar: (procesoId: string, si: boolean) => void;
   /** Filtro rápido compartido: solo procesos destacados (y sus novedades). */

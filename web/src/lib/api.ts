@@ -73,6 +73,9 @@ export const leerTodas = () => pedir("POST", "/novedades/leer-todas");
 export const destacarProceso = (id: string, destacado: boolean) => pedir("PATCH", `/procesos/${id}`, { destacado });
 /** Con enlace, guarda también el acceso al expediente (solo enlace y vencimiento). */
 export const agregarProceso = (radicado: string, acceso?: { enlace: string; vence: string | null }) => pedir<Proceso>("POST", "/procesos", { radicado, ...acceso });
+/** Importar desde un archivo: solo viaja la lista de radicados (el archivo se lee en el navegador). */
+export type ResultadoLote = { agregados: string[]; yaEstaban: string[]; sinCupo: string[]; invalidos: number; aviso?: string };
+export const agregarLote = (radicados: string[]) => pedir<ResultadoLote>("POST", "/procesos/lote", { radicados });
 /** Un memorial radicado por fuera (ventanilla, presencial) que ninguna fuente reportó. */
 export const agregarSolicitud = (s: { radicado: string; asunto: string; etapa: string; fecha: string }) => pedir("POST", "/solicitudes", s);
 export type NuevaTarea = { radicado: string; titulo: string; tipo: TipoTarea; nota?: string; vence: string | null };

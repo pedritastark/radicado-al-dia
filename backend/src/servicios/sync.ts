@@ -49,14 +49,15 @@ export function actualizadoHacePoco(usuarioId: string, minutos = 30): boolean {
 
 // Corrida por detrás: la pantalla muestra lo guardado y consulta el avance en el tablero.
 // Con un radicado revisa solo ese proceso (modo "agregar"): no cuenta como revisión del día.
-export function iniciarCorrida(usuarioId: string, modo: string, soloRadicado?: string) {
+// También acepta una lista (importar desde un archivo): una sola corrida para todos.
+export function iniciarCorrida(usuarioId: string, modo: string, soloRadicado?: string | string[]) {
   ejecutarCorrida(usuarioId, modo, soloRadicado).then((r) => {
     // Si había otra corrida en curso, el proceso recién agregado espera su turno.
     if (r.omitida && soloRadicado) setTimeout(() => iniciarCorrida(usuarioId, modo, soloRadicado), 20_000).unref();
   }).catch((e) => console.error(`Corrida ${modo} falló:`, e));
 }
 
-export async function ejecutarCorrida(usuarioId: string, modo = 'completa', soloRadicado?: string): Promise<ResultadoCorrida> {
+export async function ejecutarCorrida(usuarioId: string, modo = 'completa', soloRadicado?: string | string[]): Promise<ResultadoCorrida> {
   // Candado: no dos corridas a la vez para el mismo usuario.
   const limite = new Date(Date.now() - config.programacion.candadoMinutos * 60_000).toISOString();
   const activa = db.prepare("SELECT id FROM corridas WHERE usuario_id = ? AND estado = 'corriendo' AND inicio > ?").get(usuarioId, limite);
@@ -89,7 +90,8 @@ export async function ejecutarCorrida(usuarioId: string, modo = 'completa', solo
     // 3. Novedades por conector, con fila de control por proceso.
     // Las fuentes son servidores distintos: CPNU y SAMAI se consultan al mismo tiempo. Publicaciones va después
     // de la CPNU porque usa lo que ella confirma (despacho y reserva). Cada portal sigue recibiendo una consulta a la vez.
-    const misProcesos = () => procesosDe(usuarioId).filter((p) => !soloRadicado || p.radicado === soloRadicado);
+    const solo = soloRadicado === undefined ? null : new Set([soloRadicado].flat());
+    const misProcesos = () => procesosDe(usuarioId).filter((p) => !solo || solo.has(p.radicado));
     let procesos = misProcesos();
     res.procesos = procesos.length;
     res.segundos = {};

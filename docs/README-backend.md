@@ -280,8 +280,11 @@ Todas las rutas, menos el ingreso, piden `Authorization: Bearer <sesion>` y resp
 | "Solicitar nuevo acceso" / "Pedir renovación" | POST | `/api/procesos/:id/solicitud-acceso` | Sin cuerpo → **borrador** (abajo) |
 | "Ya la envié" / "Ya la pedí" | POST | `/api/procesos/:id/solicitud-acceso` | `{ enviada: true }` → `{ enviada: ISO }` |
 | "Agregar por radicado" | POST | `/api/procesos` | `{ radicado }` → `Proceso`. Se revisa por detrás |
+| "Importar procesos" (archivo o lista pegada) | POST | `/api/procesos/lote` | `{ radicados: string[] }` (hasta 500) → `{ agregados: string[], yaEstaban: string[], sinCupo: string[], invalidos: number, aviso?: string }`. Ver abajo |
 | "Ejecutar ahora" | POST | `/api/corridas` | `{ modo: "Manual" }` → `Corrida` en curso |
 | Bitácora | POST | `/api/bitacora` | `{ recurso, id }` → `{ ok }`. Solo el tipo de recurso y su id |
+
+**Importar procesos.** El botón "+" → Proceso acepta un archivo CSV/TSV (o Excel guardado como CSV) o una lista pegada en el campo del radicado. El archivo se lee **en el navegador** (`web/src/lib/importar.ts`): busca la columna "radicado" (o "número de radicación"); sin ella, toma cualquier celda con 23 dígitos, tolerando espacios, guiones, puntos y comillas. Muestra antes un resumen ("N radicados válidos · M repetidos · K inválidos (filas …)") y al servidor manda **solo la lista de radicados**: ni el archivo ni sus otras columnas (pueden traer nombres de partes). La plantilla (`plantilla-radicados-litigo.csv`, encabezado `radicado` y un ejemplo ficticio que no se importa) se genera en el navegador. Un `.xlsx` no se lee sin librería: se pide guardarlo como CSV. El servidor valida cada radicado igual que el alta de uno en uno (23 dígitos) y aplica el **tope del modo jurado** a cada uno, contando los recién agregados: lo que no cupo vuelve en `sinCupo` con `aviso`. Los nuevos se revisan por detrás en **una sola** corrida (`modo: "agregar"`). En la bitácora queda solo el conteo. Pruebas del lector: `backend/node_modules/.bin/tsx --test web/src/lib/importar.test.ts`.
 
 **El borrador.** La app **nunca envía el correo** ni pide el acceso: lo hace el abogado.
 

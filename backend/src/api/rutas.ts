@@ -5,7 +5,7 @@ import { parsear } from '../domain/radicado.js';
 import { consultaPublica, LimiteConsultas } from '../servicios/consulta-publica.js';
 import { AVISO_LEGAL } from '../domain/tipos.js';
 import { ingresar, requiereSesion } from './auth.js';
-import { agregarProceso } from './bandeja.js';
+import { agregarLote, agregarProceso, MAX_LOTE } from './bandeja.js';
 import { avisoTope, modoJurado, puedeAgregar, sembrarCuenta } from '../servicios/jurado.js';
 import { actualizadoHacePoco, iniciarCorrida } from '../servicios/sync.js';
 import { resumen } from '../servicios/resumen.js';
@@ -89,6 +89,14 @@ export async function rutas(app: FastifyInstance) {
         registrar(req.usuarioId, 'acceso_manual', { radicado: p.radicado });
       }
       return p;
+    });
+    // Importar desde un archivo (CSV o texto pegado). El archivo se lee en el navegador: aquí solo llegan los radicados.
+    // Misma validación (23 dígitos) y mismo tope del modo jurado que el alta de uno en uno.
+    priv.post<{ Body: { radicados?: unknown } }>('/api/procesos/lote', async (req, rep) => {
+      const radicados = req.body?.radicados;
+      if (!Array.isArray(radicados) || !radicados.length) return rep.code(400).send({ error: 'Faltan los radicados' });
+      if (radicados.length > MAX_LOTE) return rep.code(400).send({ error: `Se pueden importar hasta ${MAX_LOTE} radicados a la vez. Parte el archivo en varios.` });
+      return agregarLote(req.usuarioId, radicados);
     });
     // Procesos encontrados por nombre en SAMAI: quedan "por confirmar" hasta que el abogado los acepte.
     priv.post<{ Body: { nombre: string; corporaciones?: string[] } }>('/api/procesos/descubrir', async (req) => {

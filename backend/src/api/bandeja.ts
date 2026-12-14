@@ -174,3 +174,39 @@ export function agregarProceso(usuarioId: string, texto: string) {
   if (nuevo) iniciarCorrida(usuarioId, 'agregar', info.radicado);
   return procesosB(usuarioId).find((p) => p.id === info.radicado) ?? null;
 }
+
+// Importar desde un archivo: el front lee el archivo en el navegador y manda solo la lista de radicados.
+// Idea tomada de VIGILO (MIT): del archivo no se guarda nada más que el radicado.
+export const MAX_LOTE = 500;
+export interface ResultadoLote {
+  agregados: string[];
+  yaEstaban: string[];
+  /** No se agregaron por el tope del modo jurado. */
+  sinCupo: string[];
+  invalidos: number;
+  aviso?: string;
+}
+
+export function agregarLote(usuarioId: string, textos: unknown[]): ResultadoLote {
+  const r: ResultadoLote = { agregados: [], yaEstaban: [], sinCupo: [], invalidos: 0 };
+  const vistos = new Set<string>();
+  const yaEsta = db.prepare('SELECT 1 FROM procesos WHERE usuario_id = ? AND radicado = ?');
+  db.transaction(() => {
+    for (const t of textos) {
+      const info = typeof t === 'string' ? parsear(t) : null;
+      if (!info) { r.invalidos++; continue; }
+      if (vistos.has(info.radicado)) continue;
+      vistos.add(info.radicado);
+      if (yaEsta.get(usuarioId, info.radicado)) { r.yaEstaban.push(info.radicado); continue; }
+      // El tope se mira en cada uno: cuenta también los que se acaban de agregar.
+      if (!puedeAgregar(usuarioId)) { r.sinCupo.push(info.radicado); continue; }
+      asegurarProceso(usuarioId, info.radicado, 'manual');
+      r.agregados.push(info.radicado);
+    }
+  })();
+  if (r.sinCupo.length) r.aviso = avisoTope;
+  // Una sola revisión por detrás para todos los nuevos, no una por radicado.
+  if (r.agregados.length) iniciarCorrida(usuarioId, 'agregar', r.agregados);
+  registrar(usuarioId, 'importar_procesos', { agregados: r.agregados.length, yaEstaban: r.yaEstaban.length, sinCupo: r.sinCupo.length, invalidos: r.invalidos });
+  return r;
+}

@@ -179,6 +179,11 @@ function Contenido({ datos, error, cambiar, recargar }: { datos: DatosBandeja; e
       await api.agregarProceso(radicado, acceso);
       await recargar();
     },
+    agregarLote: async (radicados) => {
+      const r = await api.agregarLote(radicados);
+      await recargar();
+      return r;
+    },
     destacar: (id, si) =>
       cambiar(
         (d) => ({ ...d, procesos: d.procesos.map((p) => (p.id === id ? { ...p, destacado: si } : p)) }),
