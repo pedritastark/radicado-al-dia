@@ -119,3 +119,26 @@ export interface ConsultaPublica {
   aviso: string;
 }
 export const consultaPublica = (radicado: string) => pedir<ConsultaPublica>("GET", `/publico/radicado/${encodeURIComponent(radicado)}`);
+
+/** "Fuentes y despachos" (vista de Revisión): cifras informativas de los procesos del usuario, no una medición oficial. */
+export interface VentanaFuente {
+  corridas: number;
+  consultas: number;
+  respondieron: number;
+  porcentaje: number | null;
+}
+export interface Metricas {
+  aviso: string;
+  fuentes: {
+    fuente: string;
+    nombre: string;
+    ultimos7: VentanaFuente;
+    ultimos30: VentanaFuente;
+    segundosPorRevision: { mediana: number; promedio: number; muestras: number } | null;
+  }[];
+  actuacionesPorDia: { fecha: string; total: number }[];
+  despachos: { despacho: string; codigo: string | null; pares: number; medianaDias: number; minDias: number; maxDias: number; pocosDatos: boolean }[];
+  despachosSinDatos: number;
+  muestraMinima: number;
+}
+export const getMetricas = () => pedir<Metricas>("GET", "/metricas");

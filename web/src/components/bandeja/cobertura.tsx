@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertTriangle, ArrowUpRight, Check, ChevronDown, Circle, Hand, Loader2, Lock, Minus, RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { getMetricas, type Metricas } from "@/lib/api";
 import {
   ESTADOS_MEDIO,
   HORARIO,
@@ -12,6 +13,7 @@ import {
   ORDEN_ACCESO,
   URL_FUENTE,
   cubierto,
+  diaMes,
   diasHasta,
   fechaCorta,
   fechaLarga,
@@ -282,6 +284,8 @@ export function Cobertura() {
         </p>
       </section>
 
+      <FuentesYDespachos recargar={actualizando ? null : (ultimaRevision ?? "")} />
+
       <Sheet open={!!abierto} onOpenChange={(o) => !o && setAbierto(null)}>
         <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
           {abierto && (
@@ -342,5 +346,171 @@ function DetalleCobertura({ p, verProceso }: { p: Proceso; verProceso: () => voi
         </section>
       </div>
     </>
+  );
+}
+
+const segundos = (s: number) => (s < 60 ? `${s} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace(".", ",")} h`);
+const dias = (n: number) => `${String(n).replace(".", ",")} ${n === 1 ? "día" : "días"}`;
+const DESPACHOS_VISIBLES = 5;
+
+/**
+ * Fuentes y despachos: cómo respondió cada fuente, cuántas actuaciones hubo por día y cuánto tarda cada despacho
+ * en fijar en estado sus decisiones. Informativo, con lo que la app ha visto de tus procesos (idea tomada de VIGILO, MIT).
+ * Se vuelve a pedir al terminar cada revisión.
+ */
+function FuentesYDespachos({ recargar }: { recargar: string | null }) {
+  const [m, setM] = useState<Metricas | null>(null);
+  const [error, setError] = useState(false);
+  const [todos, setTodos] = useState(false);
+
+  useEffect(() => {
+    // Mientras corre una revisión se deja lo anterior: al terminar, se vuelve a pedir.
+    if (recargar === null) return;
+    let vigente = true;
+    getMetricas()
+      .then((r) => {
+        if (!vigente) return;
+        setM(r);
+        setError(false);
+      })
+      .catch(() => vigente && setError(true));
+    return () => {
+      vigente = false;
+    };
+  }, [recargar]);
+
+  const titulo = (
+    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      <h2 id="fuentes-despachos" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        Fuentes y despachos
+      </h2>
+      <span className="text-xs text-muted-foreground">Informativo · no es una medición oficial</span>
+    </div>
+  );
+
+  if (!m)
+    return (
+      <section className="mt-10" aria-labelledby="fuentes-despachos">
+        {titulo}
+        <p className="mt-3 border-y py-4 text-sm text-muted-foreground">
+          {error ? "Estas cifras no se pudieron cargar. Lo demás de la revisión no depende de ellas." : "Cargando cifras…"}
+        </p>
+      </section>
+    );
+
+  const totalDias = m.actuacionesPorDia.reduce((a, d) => a + d.total, 0);
+  const maximo = Math.max(1, ...m.actuacionesPorDia.map((d) => d.total));
+  const etiqueta = (fecha: string) => diaMes(`${fecha}T12:00:00-05:00`);
+  const despachos = todos ? m.despachos : m.despachos.slice(0, DESPACHOS_VISIBLES);
+
+  return (
+    <section className="mt-10" aria-labelledby="fuentes-despachos">
+      {titulo}
+      <div className="mt-3 grid grid-cols-1 border-y md:grid-cols-3">
+        {/* Fuentes */}
+        <div className="min-w-0 py-4 md:pr-6">
+          <h3 className="text-sm font-medium">Cómo respondieron las fuentes</h3>
+          <ul className="mt-2 divide-y">
+            {m.fuentes.map((f) => {
+              const v7 = f.ultimos7;
+              const v30 = f.ultimos30;
+              return (
+                <li key={f.fuente} className="py-2.5">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="text-sm">{f.nombre}</p>
+                    <p className={`text-sm font-semibold tabular-nums ${v7.porcentaje !== null && v7.porcentaje < 80 ? "text-amber-800" : ""}`}>
+                      {v7.porcentaje === null ? "—" : `${v7.porcentaje} %`}
+                    </p>
+                  </div>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {v7.consultas ? `Respondió ${v7.respondieron} de ${v7.consultas} consultas en 7 días` : "Sin consultas en 7 días"}
+                    {v30.consultas > v7.consultas && ` · ${v30.porcentaje} % en 30 días (${v30.consultas})`}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {f.segundosPorRevision
+                      ? `Tarda ${segundos(f.segundosPorRevision.mediana)} por revisión (mediana de ${f.segundosPorRevision.muestras})`
+                      : "Tiempo de respuesta aún sin registrar"}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+
+        {/* Actuaciones por día */}
+        <div className="min-w-0 border-t py-4 md:border-t-0 md:border-l md:px-6">
+          <h3 className="text-sm font-medium">Actuaciones por día</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {totalDias} en los últimos {m.actuacionesPorDia.length} días, por fecha oficial (CPNU, SAMAI y Consejo de Estado)
+          </p>
+          <div
+            role="img"
+            aria-label={`Actuaciones registradas por día: ${m.actuacionesPorDia.map((d) => `${etiqueta(d.fecha)}, ${d.total}`).join("; ")}.`}
+            className="mt-4 flex h-24 items-end gap-1"
+          >
+            {m.actuacionesPorDia.map((d) => (
+              <div
+                key={d.fecha}
+                title={`${etiqueta(d.fecha)}: ${d.total} ${d.total === 1 ? "actuación" : "actuaciones"}`}
+                className={`flex-1 rounded-t-sm ${d.total ? "bg-primary/70" : "bg-border"}`}
+                style={{ height: d.total ? `${Math.max(6, (d.total / maximo) * 100)}%` : "2px" }}
+              />
+            ))}
+          </div>
+          <div className="mt-1.5 flex justify-between text-[11px] text-muted-foreground tabular-nums" aria-hidden>
+            <span>{etiqueta(m.actuacionesPorDia[0]?.fecha ?? "")}</span>
+            <span>máx. {maximo}</span>
+            <span>{etiqueta(m.actuacionesPorDia.at(-1)?.fecha ?? "")}</span>
+          </div>
+        </div>
+
+        {/* Despachos */}
+        <div className="min-w-0 border-t py-4 md:border-t-0 md:border-l md:pl-6">
+          <h3 className="text-sm font-medium">Días hasta fijar la decisión en estado</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">Mediana por despacho, en días calendario, con lo registrado en tus procesos</p>
+          {m.despachos.length === 0 ? (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Aún no hay datos: ninguno de tus procesos tiene un auto o sentencia con su fijación en estado registrada.
+            </p>
+          ) : (
+            <ul className="mt-2 divide-y">
+              {despachos.map((d) => (
+                <li key={d.codigo ?? d.despacho} className="py-2.5">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="min-w-0 truncate text-sm" title={d.despacho}>
+                      {d.despacho}
+                    </p>
+                    <p className="shrink-0 text-sm font-semibold tabular-nums">{dias(d.medianaDias)}</p>
+                  </div>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {d.pares} {d.pares === 1 ? "decisión" : "decisiones"}
+                    {d.minDias !== d.maxDias && ` · de ${d.minDias} a ${dias(d.maxDias)}`}
+                    {d.pocosDatos && " · pocos datos"}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+          {m.despachos.length > DESPACHOS_VISIBLES && (
+            <button
+              onClick={() => setTodos(!todos)}
+              className="mt-1 text-xs text-primary underline-offset-2 hover:underline"
+            >
+              {todos ? "Ver menos" : `Ver los ${m.despachos.length} despachos`}
+            </button>
+          )}
+          {m.despachosSinDatos > 0 && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              {m.despachosSinDatos} {m.despachosSinDatos === 1 ? "despacho" : "despachos"} sin datos para calcularlo.
+            </p>
+          )}
+        </div>
+      </div>
+      <p className="mt-4 max-w-3xl text-xs leading-relaxed text-muted-foreground">
+        {m.aviso} Con menos de {m.muestraMinima} decisiones la mediana dice poco. Los días hasta el estado van de la fecha del auto o
+        sentencia al inicio de términos que el despacho registró en su fijación en estado; no es un cómputo de términos ni un pronóstico.
+        Los procesos con reserva no se incluyen en ese cálculo.
+      </p>
+    </section>
   );
 }

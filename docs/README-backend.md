@@ -264,6 +264,32 @@ Las instancias 01 a 06 del radicado aún no se consultan, así que la vista ya n
 | `actualizando` | Hay una revisión en curso |
 | `aviso` | Texto legal: no reemplaza la notificación judicial |
 
+### 3.8 `Metricas` ("Fuentes y despachos", vista de Revisión)
+
+Sale de `GET /api/metricas` (`backend/src/servicios/metricas.ts`, cálculos en `backend/src/domain/metricas.ts`). Solo lectura, solo con los procesos del usuario y con lo que ya está en SQLite. **Es informativo**: no es una medición oficial de los despachos ni de las fuentes, ni un pronóstico, ni un cómputo de términos. Idea tomada de VIGILO (MIT), sin ClickHouse.
+
+```ts
+interface VentanaFuente { corridas: number; consultas: number; respondieron: number; porcentaje: number | null }
+interface Metricas {
+  aviso: string;                       // texto para mostrar: "Cifras informativas…"
+  fuentes: {                           // CPNU, SAMAI y Publicaciones Procesales
+    fuente: string; nombre: string;
+    ultimos7: VentanaFuente;           // revisiones terminadas en los últimos 7 días (incluido hoy)
+    ultimos30: VentanaFuente;
+    segundosPorRevision: { mediana: number; promedio: number; muestras: number } | null; // null = no se ha guardado
+  }[];
+  actuacionesPorDia: { fecha: string; total: number }[];  // 14 días, del más antiguo a hoy; días sin actuaciones en 0
+  despachos: { despacho: string; codigo: string | null; pares: number; medianaDias: number; minDias: number; maxDias: number; pocosDatos: boolean }[];
+  despachosSinDatos: number;           // despachos del usuario sin ningún par decisión-estado
+  muestraMinima: number;               // 5: con menos pares, pocosDatos = true
+}
+```
+
+- **Fuentes.** Sale del resumen de cada corrida (`corridas.resumen.porFuente` y `segundos`). Una consulta es un proceso consultado en una corrida; *respondió* = `ok` o "no tiene el radicado"; no respondió = `fallo`. `segundosPorRevision` es lo que tardó la fuente con todos los procesos de esa corrida (se guarda desde que existe `segundos` en `sync.ts`; las corridas más viejas no lo tienen).
+- **Actuaciones por día.** Por fecha oficial, de CPNU, SAMAI y la API del Consejo de Estado. Publicaciones y correo no se cuentan (repiten actuaciones). La misma actuación en dos fuentes cuenta una vez.
+- **Despachos.** Días calendario entre un auto o sentencia y la primera "Fijación estado" o "Publicación estado" del mismo proceso y fuente con fecha igual o posterior; la fecha del estado es el "inicia término" que registró el despacho (si no lo hay, la fecha de la fijación). Se descartan pares de más de 30 días. Los procesos con reserva no entran en este cálculo. Sin pares, `despachos` llega vacío y la interfaz lo dice.
+- **Pruebas** del cálculo (mediana, pares y ventana de días): `cd backend && npx tsx --test src/domain/metricas.test.ts`.
+
 ---
 
 ## 4. Endpoints
@@ -275,6 +301,7 @@ Todas las rutas, menos el ingreso, piden `Authorization: Bearer <sesion>` y resp
 | Ingresar | POST | `/api/auth/correo` | `{ correo }` → `{ ok, sesion, usuario }`. Inicia una revisión por detrás si la última tiene más de 30 minutos |
 | Cerrar sesión | POST | `/api/auth/salir` | → `{ ok }`. La sesión deja de servir |
 | Cargar todo | GET | `/api/bandeja` | `{ aviso, usuario, actualizando, ultimaRevision, ultimaSincronizacion, avisosRevision[], proximaCorrida, procesos[], novedades[], solicitudes[], audiencias[], cobertura, corridas[] }` |
+| Tarjeta "Fuentes y despachos" (Revisión) | GET | `/api/metricas` | → `Metricas` (sección 3.8). Solo lectura; se pide al abrir Revisión y al terminar cada revisión |
 | Marcar como leída o no leída, "Listo" y "Deshacer" | PATCH | `/api/novedades/:id` | `{ leida?, archivada? }` → `{ ok }` |
 | "Marcar todo leído" | POST | `/api/novedades/leer-todas` | → `{ ok }` |
 | "Solicitar nuevo acceso" / "Pedir renovación" | POST | `/api/procesos/:id/solicitud-acceso` | Sin cuerpo → **borrador** (abajo) |

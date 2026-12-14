@@ -11,6 +11,7 @@ import { config } from '../config.js';
 import { avisoDePrueba, enviarAvisosNuevos, guardarSuscripcion, pushActivo, quitarSuscripcion } from '../servicios/avisos.js';
 import { avisoEspera, avisoTope, modoJurado, puedeAgregar, puedeRevisar, sembrarCuenta } from '../servicios/jurado.js';
 import { ESTADOS_TAREA, TIPOS_TAREA, bandeja, corridasB, marcarNovedad, procesosB } from '../servicios/bandeja.js';
+import { metricas } from '../servicios/metricas.js';
 
 // Rutas del front del equipo (formato en README.md).
 export async function rutasBandeja(app: FastifyInstance) {
@@ -33,6 +34,8 @@ export async function rutasBandeja(app: FastifyInstance) {
     });
 
     priv.get('/api/bandeja', async (req) => bandeja(req.usuarioId));
+    // "Fuentes y despachos" (vista de Revisión): cifras informativas de los procesos del usuario. Solo lectura.
+    priv.get('/api/metricas', async (req) => metricas(req.usuarioId));
 
     // Avisos del navegador (Web Push). La clave pública se entrega al navegador para suscribirse.
     priv.get('/api/push/clave', async (_req, rep) => (pushActivo() ? { clave: config.push.publica } : rep.code(503).send({ error: 'Los avisos no están configurados en el servidor' })));
