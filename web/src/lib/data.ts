@@ -69,6 +69,20 @@ export interface Novedad {
   estadoNotificacion?: { fecha: string; numero?: string; enlace: string };
   /** Decisiones: el PDF de la providencia en la fuente oficial. Nunca se muestra el nombre del archivo. */
   providencia?: { fecha: string; enlace: string; fuente: "publicaciones" | "cpnu" };
+  /** Llegó por correo: el correo en Gmail y respuestas de trámite (borradores que el abogado envía; la app no envía). */
+  respuestaCorreo?: { enGmail: string | null; borradores: BorradorRespuesta[] };
+}
+
+/** Borrador de respuesta de trámite: plantilla con lo que consta y lo desconocido entre [corchetes]. */
+export interface BorradorRespuesta {
+  accion: "confirmar_recibo" | "confirmar_asistencia" | "pedir_enlace_audiencia" | "pedir_enlace_expediente" | "enviar_datos_contacto";
+  titulo: string;
+  para: string;
+  asunto: string;
+  cuerpo: string;
+  faltan: string[];
+  gmail: string;
+  mailto: string;
 }
 
 /**

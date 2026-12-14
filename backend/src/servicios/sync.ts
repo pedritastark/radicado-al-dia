@@ -78,6 +78,7 @@ export async function ejecutarCorrida(usuarioId: string, modo = 'completa', solo
         res.correos = await procesarBuzon(usuarioId);
         const n = res.correos.ilegibles;
         if (n) res.avisos.push(`${n === 1 ? '1 correo no se pudo leer' : `${n} correos no se pudieron leer`}: puede faltar un expediente o una citación. Conviene revisar el buzón.`);
+        if (res.correos.gmail?.aviso) res.avisos.push(res.correos.gmail.aviso); // Gmail conectado: falló o retiró el permiso
       } catch (e) {
         console.error('Buzón:', e);
         res.avisos.push('El buzón no se pudo leer: pueden faltar expedientes, citaciones y notificaciones. Conviene revisarlo directamente.');

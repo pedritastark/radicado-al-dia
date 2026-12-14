@@ -16,10 +16,16 @@ export async function verificarRemitente(remitente: string): Promise<Verificacio
   if (!oficial) return base;
   if (remitente === config.correo.remitenteSiugj) return { ...base, enDirectorio: true };
   if (config.modoDatos === 'fixtures') return base;
+  // Con Gmail se releen los mismos remitentes en cada corrida: el directorio se consulta una vez al día por dirección.
+  const guardada = directorio.get(remitente);
+  if (guardada && guardada.vence > Date.now()) return guardada.v;
   try {
     const d = await despachoPorCorreo(remitente);
-    return { ...base, enDirectorio: Boolean(d), despacho: d?.despacho ?? null, codigoDespacho: d?.codigoDespacho ?? null };
+    const v = { ...base, enDirectorio: Boolean(d), despacho: d?.despacho ?? null, codigoDespacho: d?.codigoDespacho ?? null };
+    directorio.set(remitente, { v, vence: Date.now() + 86_400_000 });
+    return v;
   } catch {
     return base;
   }
 }
+const directorio = new Map<string, { v: Verificacion; vence: number }>();

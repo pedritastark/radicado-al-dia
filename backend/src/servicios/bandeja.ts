@@ -11,6 +11,7 @@ import { hitosProceso, type ActuacionHito } from '../domain/hitos.js';
 import { accesos, agenda, cobertura, solicitudes, ultimaCorrida, ultimaTerminada } from './consultas.js';
 import { procesosDe } from './procesos.js';
 import { decisionesPosteriores } from './memoriales.js';
+import { respuestaDeNovedad, respuestasPorEvento } from './gmail.js';
 
 // Respuesta de GET /api/bandeja, con el formato de README.md. El id de un proceso es su radicado.
 export function bandeja(usuarioId: string) {
@@ -140,6 +141,7 @@ function unirNotificaciones(todos: any[][]): any[][] {
 }
 
 function novedadesB(usuarioId: string, reservados: Set<string>) {
+  const respuestas = respuestasPorEvento(usuarioId); // correos con respuesta de trámite (borradores que el abogado envía)
   return grupos(usuarioId).map((g) => {
     const e = g[0];
     // Si ya la revisó en una fuente, que aparezca en otra no la vuelve nueva. El correo sí: es un aviso dirigido al abogado.
@@ -174,6 +176,7 @@ function novedadesB(usuarioId: string, reservados: Set<string>) {
       ...(enlaceCorreo && { enlaceCorreo }),
       ...(otras.length && { tambienEn: otras }),
       ...(enlace && enlaceParaApi(enlace)),
+      ...respuestaDeNovedad(respuestas, g),
       ...((enlaces.length || g.some((x) => x.tiene_documentos)) && {
         documento: { nombre: 'Documento de la actuación', estado: 'enlace' as const, origen: FUENTES[(g.find((x) => x.documentos) ?? e).fuente as Fuente], url: enlaces[0] ?? base.url, enlaces },
       }),

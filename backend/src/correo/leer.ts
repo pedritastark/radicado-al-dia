@@ -13,13 +13,16 @@ export interface CorreoCrudo {
   fecha: string; // ISO
   texto: string;
   enlaces: Enlace[]; // del HTML si lo hay: ahí la dirección va detrás de una palabra ("Proceso")
+  origen?: 'carpeta' | 'gmail'; // sin valor: carpeta
+  // Gmail no confirmó (SPF, DKIM o DMARC) que venga del dominio oficial que dice el remitente: se bloquea.
+  sinAutenticar?: boolean;
 }
 
 // Direcciones de correo que aparezcan en un texto o en una lista.
 const direcciones = (v: unknown): string[] => JSON.stringify(v ?? '').toLowerCase().match(/[\w.+-]+@[\w.-]+\w/g) ?? [];
 
-const sinEtiquetas = (html: string) => html.replace(/<(style|script)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<(br|\/p|\/div|\/h\d|\/li|\/tr)\b[^>]*>/gi, '\n').replace(/<[^>]+>/g, ' ');
-const enlacesDe = (html: string, texto: string): Enlace[] => {
+export const sinEtiquetas = (html: string) => html.replace(/<(style|script)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<(br|\/p|\/div|\/h\d|\/li|\/tr)\b[^>]*>/gi, '\n').replace(/<[^>]+>/g, ' ');
+export const enlacesDe = (html: string, texto: string): Enlace[] => {
   const deHtml = enlacesDeHtml(html);
   return deHtml.length ? deHtml : enlacesDeTexto(texto);
 };

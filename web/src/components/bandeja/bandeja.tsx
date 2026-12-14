@@ -115,7 +115,8 @@ export function Bandeja() {
 function Contenido({ datos, error, cambiar, recargar }: { datos: DatosBandeja; error: string; cambiar: Cambiar; recargar: () => Promise<void> }) {
   const router = useRouter();
   const { usuario, procesos, novedades, solicitudes, audiencias, tareas, cobertura, actualizando, ultimaSincronizacion, avisosRevision } = datos;
-  const [carpeta, setCarpeta] = useState<Carpeta>("resumen");
+  // Al volver de Google (?gmail=…) se abre la Revisión, donde está la tarjeta del buzón.
+  const [carpeta, setCarpeta] = useState<Carpeta>(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).has("gmail") ? "cobertura" : "resumen"));
   const [seleccion, setSeleccion] = useState<Seleccion>(null);
   const [busqueda, setBusqueda] = useState("");
   const [menu, setMenu] = useState(false);

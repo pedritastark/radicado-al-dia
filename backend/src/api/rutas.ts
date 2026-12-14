@@ -19,11 +19,13 @@ import { rutasAsistente } from './asistente.js';
 import { rutasOauth } from './oauth.js';
 import { rutasPreferencias } from './preferencias.js';
 import { rutasPropuestas } from './propuestas.js';
+import { rutasGmail } from './gmail.js';
 
 export async function rutas(app: FastifyInstance) {
   app.get('/api/salud', async () => ({ ok: true }));
   // Resumen diario por correo y su baja (archivo propio).
   app.register(rutasPreferencias);
+  await app.register(rutasGmail); // Gmail de solo lectura: api/gmail.ts
 
   // Qué funciones opcionales están configuradas en este servidor: el front oculta las que no.
   app.get('/api/capacidades', async () => capacidades());
