@@ -13,10 +13,14 @@ import { tablero } from '../servicios/tablero.js';
 import { accesos, agenda, cobertura, eventos, procesosSinAcceso, solicitudes } from '../servicios/consultas.js';
 import { asegurarProceso, filaAProceso, paraMostrar, procesosDe } from '../servicios/procesos.js';
 import { borradorPedirAcceso } from '../servicios/borrador.js';
+import { capacidades } from '../servicios/capacidades.js';
 import { descubrirSamaiPorNombre } from '../connectors/croma/apoyo.js';
 
 export async function rutas(app: FastifyInstance) {
   app.get('/api/salud', async () => ({ ok: true }));
+
+  // Qué funciones opcionales están configuradas en este servidor: el front oculta las que no.
+  app.get('/api/capacidades', async () => capacidades());
 
   // Consulta pública por radicado, sin sesión: enlaces a las fuentes oficiales y lo básico de la CPNU.
   app.get<{ Params: { radicado: string } }>('/api/publico/radicado/:radicado', async (req, rep) => {

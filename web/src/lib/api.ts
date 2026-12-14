@@ -145,3 +145,22 @@ export interface Metricas {
   muestraMinima: number;
 }
 export const getMetricas = () => pedir<Metricas>("GET", "/metricas");
+
+/** Funciones opcionales que el servidor tiene configuradas (IA, Google, Microsoft, Gmail, resumen por correo). */
+export interface Capacidades {
+  ia: boolean;
+  google: boolean;
+  microsoft: boolean;
+  gmail: boolean;
+  gmailAutomatico: boolean;
+  correoDiario: boolean;
+}
+const SIN_CAPACIDADES: Capacidades = { ia: false, google: false, microsoft: false, gmail: false, gmailAutomatico: false, correoDiario: false };
+let capacidadesEnCurso: Promise<Capacidades> | null = null;
+/** Se piden una vez por pestaña; si el servidor no responde, todo queda apagado. */
+export function getCapacidades(): Promise<Capacidades> {
+  return (capacidadesEnCurso ??= pedir<Capacidades>("GET", "/capacidades").catch(() => {
+    capacidadesEnCurso = null;
+    return SIN_CAPACIDADES;
+  }));
+}

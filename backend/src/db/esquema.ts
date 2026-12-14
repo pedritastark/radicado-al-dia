@@ -141,6 +141,52 @@ CREATE TABLE IF NOT EXISTS audiencias (
 
 -- Cuadro de cobertura: una fila por proceso, fuente y día.
 -- Sin fila "ok" no se dice "sin novedades": se dice "hoy no se revisó".
+-- Audiencias que la IA encontró en un auto o en un correo. Son propuestas: solo entran a la agenda si la abogada las
+-- acepta. Sin texto del auto ni del correo: tipo de lista cerrada, fecha, hora, modalidad y enlace que constan en él.
+CREATE TABLE IF NOT EXISTS propuestas_audiencia (
+  id TEXT PRIMARY KEY,
+  usuario_id TEXT NOT NULL REFERENCES usuarios(id),
+  radicado TEXT NOT NULL,
+  origen TEXT NOT NULL,           -- 'auto' | 'correo'
+  origen_id TEXT NOT NULL,        -- id del evento (auto) o id del mensaje (correo)
+  tipo TEXT NOT NULL,
+  fecha_hora TEXT NOT NULL,       -- ISO con zona de Bogotá; si el texto no da hora, solo la fecha
+  modalidad TEXT NOT NULL,        -- presencial | virtual | mixta | sin_informar
+  enlace TEXT,
+  fuente_url TEXT,                -- dónde verificar: la providencia oficial o el correo
+  estado TEXT NOT NULL DEFAULT 'propuesta', -- propuesta | aceptada | descartada
+  creado TEXT NOT NULL,
+  UNIQUE (usuario_id, origen, origen_id, fecha_hora)
+);
+
+-- Lecturas de IA ya intentadas, para no repetir ni gastar de más (un auto se lee una vez).
+CREATE TABLE IF NOT EXISTS lecturas_ia (
+  usuario_id TEXT NOT NULL,
+  origen TEXT NOT NULL,
+  origen_id TEXT NOT NULL,
+  resultado TEXT NOT NULL,        -- 'ok' | 'sin_citaciones' | 'fallo'
+  creado TEXT NOT NULL,
+  PRIMARY KEY (usuario_id, origen, origen_id)
+);
+
+-- Buzón de Gmail conectado. La llave de renovación va cifrada y solo si la abogada activó la revisión automática.
+CREATE TABLE IF NOT EXISTS buzones (
+  usuario_id TEXT PRIMARY KEY REFERENCES usuarios(id),
+  proveedor TEXT NOT NULL,        -- 'gmail'
+  correo TEXT NOT NULL,
+  renovacion_cifrada TEXT,
+  ultima_lectura TEXT,
+  creado TEXT NOT NULL
+);
+
+-- Preferencias de la cuenta (resumen diario por correo).
+CREATE TABLE IF NOT EXISTS preferencias (
+  usuario_id TEXT PRIMARY KEY REFERENCES usuarios(id),
+  resumen_diario INTEGER NOT NULL DEFAULT 0,
+  baja_token TEXT,
+  ultimo_resumen TEXT             -- fecha (AAAA-MM-DD) del último enviado
+);
+
 CREATE TABLE IF NOT EXISTS cobertura (
   usuario_id TEXT NOT NULL,
   radicado TEXT NOT NULL,

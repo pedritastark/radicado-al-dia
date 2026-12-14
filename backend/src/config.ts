@@ -82,6 +82,33 @@ export const config = {
     diasAviso: Number(process.env.DIAS_AVISO_ACCESO ?? 3),
   },
 
+  // IA (Claude): lectura de autos, asistente del caso y clasificación de correos. Sin clave, no se ofrece.
+  ia: {
+    apiKey: (process.env.ANTHROPIC_API_KEY ?? '').trim(),
+    timeoutMs: 120_000,
+  },
+
+  // Ingreso con Google o Microsoft y Gmail de solo lectura. Sin cliente configurado, el botón no aparece.
+  oauth: {
+    // Dirección pública del front (los callbacks pasan por su proxy /api): http://localhost:3000 en local
+    urlBase: (process.env.OAUTH_URL_BASE ?? 'http://localhost:3000').replace(/\/$/, ''),
+    google: { clientId: process.env.GOOGLE_CLIENT_ID ?? '', secreto: process.env.GOOGLE_CLIENT_SECRET ?? '' },
+    microsoft: {
+      clientId: process.env.MICROSOFT_CLIENT_ID ?? '',
+      secreto: process.env.MICROSOFT_CLIENT_SECRET ?? '',
+      tenant: process.env.MICROSOFT_TENANT || 'common',
+    },
+    // Llave (32 bytes en base64) para cifrar la llave de renovación de Gmail. Sin ella no se guarda ninguna.
+    llaveTokens: process.env.TOKENS_LLAVE ?? '',
+  },
+
+  // Resumen diario por correo, solo a quien lo active y solo a su propio correo. Sin SMTP, no se ofrece.
+  correoDiario: {
+    smtpUrl: process.env.SMTP_URL ?? '',
+    remitente: process.env.CORREO_REMITENTE ?? '',
+    hora: '30 6 * * 1-5',
+  },
+
   programacion: {
     zona: 'America/Bogota',
     // Corrida completa y dos reintentos, de lunes a viernes.
