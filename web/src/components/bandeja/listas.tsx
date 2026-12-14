@@ -32,6 +32,7 @@ import { COLOR_ETAPA } from "@/lib/etapas";
 import { clasificar, ultimaActuacionDe } from "@/lib/estado-procesal";
 import { CAMPOS_UBICACION, ubicacion, type CampoUbicacion } from "@/lib/ubicacion";
 import { Estrella, FiltroDestacados, IndicadorAcceso, useBandeja, type Seleccion } from "./estado";
+import { LineaHito } from "./hito";
 
 export function coincide(p: Proceso, q: string, extra = "") {
   if (!q) return true;
@@ -51,6 +52,7 @@ function Fila({
   linea3,
   linea4,
   accion,
+  hito,
 }: {
   sel: Seleccion;
   nueva?: boolean;
@@ -61,6 +63,8 @@ function Fila({
   linea4?: React.ReactNode;
   /** Botón al lado derecho de la fila (por ejemplo, la estrella). */
   accion?: React.ReactNode;
+  /** En qué va el proceso: última decisión y días al despacho. */
+  hito?: React.ReactNode;
 }) {
   const { seleccion, seleccionar } = useBandeja();
   const activa = seleccion?.tipo === sel?.tipo && seleccion?.id === sel?.id;
@@ -80,6 +84,7 @@ function Fila({
           {fecha && <span className={`shrink-0 text-xs tabular-nums ${nueva ? "font-medium text-foreground" : "text-muted-foreground"}`}>{fecha}</span>}
         </span>
         <span className={`mt-0.5 block truncate text-sm ${nueva ? "text-foreground" : "text-muted-foreground"}`}>{linea2}</span>
+        {hito && <span className="mt-1 block truncate text-xs text-muted-foreground">{hito}</span>}
         {linea3 && <span className="mt-1 block truncate text-xs text-muted-foreground">{linea3}</span>}
         {linea4 && <span className="mt-1 block truncate text-xs text-muted-foreground">{linea4}</span>}
       </span>
@@ -194,6 +199,7 @@ export function ListaProcesos() {
         fecha={ultima ? fechaCorta(ultima.fecha) : undefined}
         accion={<Estrella procesoId={p.id} />}
         linea2={p.reserva ? "Proceso con reserva" : ultima ? ultima.titulo : "Sin actuaciones registradas en las fuentes"}
+        hito={!p.reserva && (p.hito?.ultimaDecision || p.hito?.alDespacho) ? <LineaHito p={p} /> : undefined}
         linea3={
           <span className="flex items-center gap-1.5">
             <Radicado r={p.radicado} />

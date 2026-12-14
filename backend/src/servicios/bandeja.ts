@@ -4,8 +4,9 @@ import { AVISO_LEGAL, type Fuente } from '../domain/tipos.js';
 import {
   ETAPAS, FUENTES, TITULO_RESERVA, accesoB, canalAccesoB, ciudadB, claveActuacion, duracion, esReservado, fechaIso, finDelDia, jurisdiccionB, mismaNotificacion,
   modoCorrida, proximaCorrida, tipoNovedadB,
-  type EstadoMedioB, type FuenteB, type MedioB,
+  type EstadoMedioB, type FuenteB, type HitoB, type MedioB,
 } from '../domain/bandeja.js';
+import { hitosProceso, type ActuacionHito } from '../domain/hitos.js';
 import { accesos, agenda, cobertura, solicitudes, ultimaCorrida, ultimaTerminada } from './consultas.js';
 import { procesosDe } from './procesos.js';
 
@@ -41,6 +42,7 @@ export function bandeja(usuarioId: string) {
 export function procesosB(usuarioId: string) {
   const extra = new Map((db.prepare('SELECT radicado, ciudad, correo_despacho, acceso_pedido, destacado FROM procesos WHERE usuario_id = ?').all(usuarioId) as any[]).map((f) => [f.radicado, f]));
   const acc = accesos(usuarioId);
+  const hitos = hitosB(usuarioId);
   return procesosDe(usuarioId).map((p) => {
     const x = extra.get(p.radicado);
     const jurisdiccion = jurisdiccionB(p.radicado, p.despacho);
@@ -68,8 +70,35 @@ export function procesosB(usuarioId: string) {
       destacado: x?.destacado === 1,
       // Si después del pedido llegó un enlace nuevo, el pedido ya se cumplió.
       solicitudAcceso: (x?.acceso_pedido && !(a && Date.parse(a.enviado) > Date.parse(x.acceso_pedido)) ? x.acceso_pedido : null) as string | null,
+      // En qué va: última decisión y "al despacho". Con reserva no se envía.
+      ...(!reserva && hitos.get(p.radicado) && { hito: hitos.get(p.radicado)! }),
     };
   });
+}
+
+// Solo las actuaciones registradas por las fuentes oficiales: los estados de Publicaciones y los correos no son el registro del proceso.
+// En SAMAI la corporación (id "radicado-corporación-secuencia") dice la instancia; en las demás no se sabe.
+function hitosB(usuarioId: string) {
+  const filas = db.prepare(`SELECT radicado, fuente, id_externo, titulo, fecha, url_fuente, documentos FROM eventos
+    WHERE usuario_id = ? AND fuente IN ('cpnu', 'samai', 'mock_ce')`).all(usuarioId) as any[];
+  const porRadicado = new Map<string, ActuacionHito[]>();
+  for (const f of filas) {
+    const enlace = (f.documentos ? (JSON.parse(f.documentos) as string[])[0] : undefined) ?? f.url_fuente ?? undefined;
+    const instancia = f.fuente === 'samai' ? String(f.id_externo).split('-')[1] || undefined : undefined;
+    const lista = porRadicado.get(f.radicado) ?? [];
+    lista.push({ nombre: f.titulo, fecha: String(f.fecha).slice(0, 10), ...(enlace && { enlace }), ...(instancia && { instancia }) });
+    porRadicado.set(f.radicado, lista);
+  }
+  const salida = new Map<string, HitoB>();
+  for (const [radicado, acts] of porRadicado) {
+    const { ultimaDecision: d, alDespacho: a } = hitosProceso(acts);
+    if (!d && !a) continue;
+    salida.set(radicado, {
+      ...(d && { ultimaDecision: { ...d, fecha: fechaIso(d.fecha) } }),
+      ...(a && { alDespacho: { desde: fechaIso(a.desde), dias: a.dias } }),
+    });
+  }
+  return salida;
 }
 
 // Primero la fuente que registra la actuación; las demás van en "tambienEn".

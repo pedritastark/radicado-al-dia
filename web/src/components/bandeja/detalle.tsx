@@ -53,6 +53,7 @@ import { IndicadorAcceso, useBandeja } from "./estado";
 import { LineaDeTiempo } from "./linea-tiempo";
 import { Pill, tonoUrgencia } from "./pill";
 import { TareasDelProceso, tipoSugerido } from "./tareas";
+import { HitoFicha } from "./hito";
 
 /** Un enlace con aspecto de botón. cn resuelve los bordes que se pisan entre variantes, igual que en <Button>. */
 const boton = (v: Parameters<typeof buttonVariants>[0]) => cn(buttonVariants(v));
@@ -709,6 +710,7 @@ function DetalleProceso({ p }: { p: Proceso }) {
         </>
       }
     >
+      <HitoFicha p={p} />
       <FichaProceso proceso={p} />
       <Acceso proceso={p} />
       <TareasDelProceso p={p} />
