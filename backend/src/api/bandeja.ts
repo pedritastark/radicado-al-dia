@@ -5,11 +5,11 @@ import { hoyBogota } from '../domain/fechas.js';
 import { parsear } from '../domain/radicado.js';
 import { ingresar, requiereSesion } from './auth.js';
 import { asegurarProceso } from '../servicios/procesos.js';
-import { actualizadoHacePoco, iniciarCorrida } from '../servicios/sync.js';
+import { iniciarCorrida } from '../servicios/sync.js';
 import { borradorPedirAcceso } from '../servicios/borrador.js';
 import { config } from '../config.js';
 import { avisoDePrueba, enviarAvisosNuevos, guardarSuscripcion, pushActivo, quitarSuscripcion } from '../servicios/avisos.js';
-import { avisoEspera, avisoTope, modoJurado, puedeAgregar, puedeRevisar, sembrarCuenta } from '../servicios/jurado.js';
+import { alEntrar, avisoEspera, avisoTope, puedeAgregar, puedeRevisar } from '../servicios/jurado.js';
 import { ESTADOS_TAREA, TIPOS_TAREA, bandeja, corridasB, marcarNovedad, procesosB } from '../servicios/bandeja.js';
 import { metricas } from '../servicios/metricas.js';
 
@@ -20,8 +20,7 @@ export async function rutasBandeja(app: FastifyInstance) {
     const correo = req.body?.correo?.trim() ?? '';
     if (!/^\S+@\S+\.\S+$/.test(correo)) return rep.code(400).send({ error: 'Escriba un correo válido' });
     const { token, usuario } = await ingresar(correo);
-    sembrarCuenta(usuario.id);
-    if (!modoJurado && !actualizadoHacePoco(usuario.id)) iniciarCorrida(usuario.id, 'ingreso');
+    alEntrar(usuario.id);
     return { ok: true, sesion: token, usuario: { nombre: usuario.nombre ?? '', correo: usuario.correo, tarjeta: null } };
   });
 

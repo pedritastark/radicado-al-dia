@@ -6,8 +6,8 @@ import { consultaPublica, LimiteConsultas } from '../servicios/consulta-publica.
 import { AVISO_LEGAL } from '../domain/tipos.js';
 import { ingresar, requiereSesion } from './auth.js';
 import { agregarLote, agregarProceso, MAX_LOTE } from './bandeja.js';
-import { avisoTope, modoJurado, puedeAgregar, sembrarCuenta } from '../servicios/jurado.js';
-import { actualizadoHacePoco, iniciarCorrida } from '../servicios/sync.js';
+import { alEntrar, avisoTope, puedeAgregar } from '../servicios/jurado.js';
+import { iniciarCorrida } from '../servicios/sync.js';
 import { resumen } from '../servicios/resumen.js';
 import { tablero } from '../servicios/tablero.js';
 import { accesos, agenda, cobertura, eventos, procesosSinAcceso, solicitudes } from '../servicios/consultas.js';
@@ -15,12 +15,16 @@ import { asegurarProceso, filaAProceso, paraMostrar, procesosDe } from '../servi
 import { borradorPedirAcceso } from '../servicios/borrador.js';
 import { capacidades } from '../servicios/capacidades.js';
 import { descubrirSamaiPorNombre } from '../connectors/croma/apoyo.js';
+import { rutasOauth } from './oauth.js';
 
 export async function rutas(app: FastifyInstance) {
   app.get('/api/salud', async () => ({ ok: true }));
 
   // Qué funciones opcionales están configuradas en este servidor: el front oculta las que no.
   app.get('/api/capacidades', async () => capacidades());
+
+  // Ingreso con Google o Microsoft (sin sesión): ver api/oauth.ts.
+  app.register(rutasOauth);
 
   // Consulta pública por radicado, sin sesión: enlaces a las fuentes oficiales y lo básico de la CPNU.
   app.get<{ Params: { radicado: string } }>('/api/publico/radicado/:radicado', async (req, rep) => {
@@ -39,8 +43,7 @@ export async function rutas(app: FastifyInstance) {
   app.post<{ Body: { correo: string; cedula?: string; nombre?: string } }>('/api/ingreso', async (req, rep) => {
     if (!req.body?.correo) return rep.code(400).send({ error: 'Falta el correo' });
     const sesion = await ingresar(req.body.correo, req.body.cedula, req.body.nombre);
-    sembrarCuenta(sesion.usuario.id);
-    if (!modoJurado && !actualizadoHacePoco(sesion.usuario.id)) iniciarCorrida(sesion.usuario.id, 'ingreso');
+    alEntrar(sesion.usuario.id);
     return sesion;
   });
 
