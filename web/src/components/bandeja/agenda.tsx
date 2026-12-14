@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ahora, diasHasta, hora, type Audiencia, type Tarea } from "@/lib/data";
 import { claveDia } from "./calendario";
 import { ModalAudiencia } from "./detalle";
+import { PropuestasAudiencia } from "./propuestas";
 import { useBandeja } from "./estado";
 
 const DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
@@ -100,6 +101,9 @@ export function AgendaVista() {
           <p className="ml-1 min-w-44 text-base font-semibold whitespace-nowrap first-letter:uppercase">{titulo}</p>
         </div>
       </div>
+
+      {/* Audiencias que la IA encontró en los autos: entran a la agenda solo si el abogado las agrega. */}
+      <PropuestasAudiencia />
 
       {vencidas.length > 0 && (
         <button

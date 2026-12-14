@@ -12,6 +12,8 @@ import { procesarBuzon, type ResumenCorreos } from '../correo/procesar.js';
 import { asegurarProceso, completarDespachos, procesosDe } from './procesos.js';
 import { enlazarDecisiones, guardarAudiencia, guardarEvento, guardarResultado } from './novedades.js';
 import { enviarAvisosNuevos } from './avisos.js';
+import { iaDisponible } from '../connectors/claude.js';
+import { leerAutosPendientes } from './citaciones.js';
 
 // Conectores activos. La CPNU se consulta por su API pública; en modo fixtures se leen los datos guardados, sin red.
 function conectores(): ConectorNovedades[] {
@@ -144,6 +146,9 @@ export async function ejecutarCorrida(usuarioId: string, modo = 'completa', solo
   registrar(usuarioId, 'corrida', { modo, procesos: res.procesos, novedades: res.novedades });
   // Lo urgente que apareció en esta corrida llega como aviso del navegador, aunque LitiGO esté cerrado.
   enviarAvisosNuevos(usuarioId).catch((e) => console.error('Avisos push:', e));
+  // Autos que fijan audiencia: la IA los lee y propone la fecha; la abogada decide. Por detrás: no demora la corrida
+  // y, si falla, no la rompe.
+  if (iaDisponible()) leerAutosPendientes(usuarioId).catch((e) => console.error('Lectura de autos:', (e as Error).message));
   return res;
 }
 

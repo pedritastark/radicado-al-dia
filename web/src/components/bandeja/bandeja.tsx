@@ -223,6 +223,7 @@ function Contenido({ datos, error, cambiar, recargar }: { datos: DatosBandeja; e
       await cambiar((d) => ({ ...d, actualizando: true }), api.ejecutarCorrida);
       await recargar();
     },
+    recargar,
   };
 
   const conteos = useMemo(
