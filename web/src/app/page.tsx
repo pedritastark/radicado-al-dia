@@ -202,7 +202,7 @@ export default function LoginPage() {
                 {process.env.NEXT_PUBLIC_DEMO_JURADO === "1" && (
                   <p className="mt-4 rounded-md bg-muted px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
                     <span className="font-medium text-foreground">
-                      Demo para el jurado:
+                      Demo:
                     </span>{" "}
                     entra con tu propio correo. Tu cuenta se crea con 22
                     procesos de ejemplo y puedes agregar hasta 5 radicados
@@ -258,7 +258,7 @@ export default function LoginPage() {
         </div>
 
         <footer className="px-6 py-4 text-xs text-muted-foreground lg:px-12">
-          Prototipo · GovTech Hackathon 2026
+          LitiGO · Versión de demostración
         </footer>
       </section>
     </main>
