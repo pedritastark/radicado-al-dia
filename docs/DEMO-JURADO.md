@@ -51,7 +51,7 @@ Esa URL es la que se comparte con el jurado. **Ctrl+C** cierra todo.
 ## Durante la evaluación
 
 - **El equipo debe quedar encendido, con red y sin dormir.** En Mac el script evita que se duerma; en Windows hay que desactivar la suspensión.
-- **La URL cambia cada vez que se reinicia el túnel.** Si se reinicia, hay que mandar la nueva. Para una URL fija hace falta una cuenta de Cloudflare con dominio (un túnel con nombre).
+- **La URL cambia cada vez que se reinicia el túnel.** Si se reinicia, hay que mandar la nueva. Para una URL fija hace falta una cuenta de Cloudflare con dominio (un túnel con nombre). Otra opción es publicarla en Render con una dirección fija: `docs/DESPLIEGUE.md`.
 - **Registros:** `.jurado-logs/` (`backend.log`, `web.log`, `tunel.log`).
 - **Para volver a la demo original:** detener el script, borrar `backend/data/jurado.db` y volver a arrancar.
 - **Puertos:** el backend solo escucha en este equipo (`localhost:3001`). Lo único público es el front, por el túnel, y el front le pasa `/api` al backend.

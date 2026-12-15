@@ -1,0 +1,14 @@
+# Nada de claves, bases locales ni dependencias del equipo dentro de la imagen.
+**/node_modules
+**/.next
+**/.env
+**/.env.*
+!**/.env.example
+backend/data/*.db
+backend/data/*.db-*
+!backend/data/demo-jurado.db
+.git
+.claude
+.jurado-logs
+demo
+**/.DS_Store

@@ -1,0 +1,52 @@
+# LitiGO en Render (Blueprint). Guía: docs/DESPLIEGUE.md
+# Un solo servicio web con el Dockerfile de la raíz: el front es lo único público y el backend queda adentro.
+services:
+  - type: web
+    name: litigo
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    # Virginia es la región de Render más cercana a Colombia.
+    region: virginia
+    # free: se duerme tras 15 minutos sin visitas (tarda cerca de un minuto en despertar) y la base vuelve a la
+    # demo limpia en cada reinicio. Para que las cuentas y el Gmail conectado se conserven: plan starter y el disco de abajo.
+    plan: free
+    healthCheckPath: /api/salud
+    envVars:
+      - key: DEMO_JURADO
+        value: "1"
+      - key: MODO_DATOS
+        value: vivo
+      - key: DEMO_MAX_PROCESOS
+        value: "5"
+      - key: DEMO_MINUTOS_REVISION
+        value: "10"
+      # Claves: se escriben en el panel de Render, nunca en git. Vacías = esa función no aparece.
+      - key: CROMA_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: MICROSOFT_CLIENT_ID
+        sync: false
+      - key: MICROSOFT_CLIENT_SECRET
+        sync: false
+      - key: TOKENS_LLAVE
+        sync: false
+      - key: SMTP_URL
+        sync: false
+      - key: CORREO_REMITENTE
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+    # Con plan starter (o superior), quitar los comentarios para conservar la base entre reinicios:
+    # disk:
+    #   name: datos
+    #   mountPath: /app/datos
+    #   sizeGB: 1
+    # y agregar a envVars:  - key: DB_PATH
+    #                         value: /app/datos/jurado.db
