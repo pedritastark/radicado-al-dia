@@ -23,8 +23,14 @@ services:
       # Claves: se escriben en el panel de Render, nunca en git. Vacías = esa función no aparece.
       - key: CROMA_API_KEY
         sync: false
+      # IA: basta una de las dos. Con OPENAI_API_KEY usa ChatGPT (OPENAI_MODEL, por defecto gpt-5.4-mini).
+      - key: OPENAI_API_KEY
+        sync: false
       - key: ANTHROPIC_API_KEY
         sync: false
+      # Demo pública: preguntas al asistente por cuenta y por día (cada una cuesta).
+      - key: DEMO_MAX_PREGUNTAS_IA
+        value: "15"
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: GOOGLE_CLIENT_SECRET

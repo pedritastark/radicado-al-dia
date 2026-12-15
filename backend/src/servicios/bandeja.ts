@@ -23,6 +23,8 @@ export function bandeja(usuarioId: string) {
   const procesos = procesosB(usuarioId);
   const ids = new Set(procesos.map((p) => p.id));
   const reservados = new Set(procesos.filter((p) => p.reserva).map((p) => p.id));
+  const ejemplos = new Set((db.prepare(`SELECT radicado FROM procesos WHERE usuario_id = ? AND origenes LIKE '%"ejemplo"%'`)
+    .all(usuarioId) as { radicado: string }[]).map((f) => f.radicado));
   return {
     aviso: AVISO_LEGAL,
     usuario: { nombre: u.nombre ?? '', correo: u.correo, tarjeta: null },
@@ -37,7 +39,8 @@ export function bandeja(usuarioId: string) {
     solicitudes: solicitudesB(usuarioId).filter((s) => ids.has(s.procesoId)),
     audiencias: audienciasB(usuarioId).filter((a) => ids.has(a.procesoId)),
     tareas: tareasB(usuarioId).filter((t) => ids.has(t.procesoId)),
-    cobertura: coberturaB(usuarioId, procesos.map((p) => p.id), actualizando),
+    // Los procesos de ejemplo no se consultan en las fuentes: sin cobertura, la vista Revisión no los lista.
+    cobertura: coberturaB(usuarioId, procesos.map((p) => p.id).filter((id) => !ejemplos.has(id)), actualizando),
     corridas: corridasB(usuarioId),
   };
 }

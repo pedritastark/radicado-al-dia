@@ -57,6 +57,7 @@ const tarjeta = (html) => pg.evaluate((html) => {
 }, html);
 const quitarTarjeta = () => pg.evaluate(() => document.getElementById("__fin")?.remove());
 const LOGO = `<div style="font:800 64px/1 system-ui;letter-spacing:-.04em">Liti<span style="opacity:.6">GO</span></div>`;
+const menu = (nombre) => clic(pg.getByRole("button", { name: new RegExp(`^${nombre}`) }));
 
 // Inicio: el problema, en palabras del abogado.
 await pg.goto("http://localhost:3000/"); await w(800);
@@ -65,68 +66,92 @@ await tarjeta(`${LOGO}
   <div style="font:400 20px/1.5 system-ui;color:#cbd5e1;max-width:860px;text-align:center">Actuaciones en la CPNU, lo contencioso en SAMAI, estados y autos en Publicaciones Procesales.
   Y los expedientes llegan al correo en enlaces con clave que vencen sin aviso.</div>
   <div style="font:500 18px system-ui;color:#93c5fd">Así se ve todo desde un solo lugar →</div>`);
-await w(6000);
-await quitarTarjeta(); await w(500);
+await w(5500);
+await quitarTarjeta(); await w(400);
 
 // 1. Ingreso (el cronómetro empieza aquí)
 await pg.evaluate(() => sessionStorage.removeItem("__ini"));
 await paso(1, "Entra con el correo donde le llegan los expedientes");
-await clic(pg.locator("input[type=email]")); await pg.keyboard.type("abogada.demo@ejemplo.co", { delay: 32 }); await w(300);
+await clic(pg.locator("input[type=email]")); await pg.keyboard.type("abogada.demo@ejemplo.co", { delay: 30 }); await w(250);
 await clic(pg.locator("button[type=submit]"));
-await pg.waitForURL("**/bandeja"); await w(1500);
+await pg.waitForURL("**/bandeja"); await w(1400);
+
+// 7. Resumen
+await paso(7, "Lo urgente primero: audiencias, accesos por vencer y memoriales en trámite");
+await siEsta(pg.getByText("No tienes acceso al expediente").first()); await w(1200);
+await siEsta(pg.getByText(/El acceso al expediente vence/).first()); await w(1200);
+await siEsta(pg.getByText("Memoriales en trámite").first()); await w(1000);
 
 // Revisión automática
-await clic(pg.getByRole("button", { name: /^Revisión/ })); await w(600);
-await paso(1, "LitiGO ya revisó sus 22 procesos en CPNU, SAMAI y Publicaciones");
-await siEsta(pg.getByText(/Hoy se revisaron tus 22 procesos|tus 22 procesos/).first()); await w(1600);
-await siEsta(pg.getByText("revisados hoy en fuente oficial")); await w(1300);
+await menu("Revisión"); await w(500);
+await paso(3, "Cada mañana revisa solo sus procesos en CPNU, SAMAI y Publicaciones");
+await siEsta(pg.getByText(/Hoy se revisaron tus \d+ procesos/).first()); await w(1500);
 
-// 7. Resumen: lo urgente primero
-await clic(pg.getByRole("button", { name: /^Resumen/ })); await w(700);
-await paso(7, "Lo urgente primero: accesos vencidos, notificaciones y audiencias");
-await siEsta(pg.getByText("No tienes acceso al expediente").first()); await w(1300);
-await siEsta(pg.getByText(/El acceso al expediente vence/).first()); await w(1300);
-await siEsta(pg.getByText("Te notificaron:").first()); await w(1000);
+// 3. Novedades con documento oficial
+await menu("Novedades"); await w(600);
+await paso(3, "Qué cambió, con su fecha y su documento en la fuente oficial");
+await clic(pg.getByText("Auto admite tutela").first()); await w(1000);
+await siEsta(pg.getByText("Documento", { exact: true })); await w(1500);
 
-// 2 y 4. Procesos, expediente y nuevo acceso
-await clic(pg.getByRole("button", { name: /^Procesos/ })); await w(700);
-await paso(2, "Cada proceso con el enlace a su expediente y el estado del acceso");
-await clic(pg.getByText("11001-31-03-004-2026-00123-00")); await w(1300);
-await siEsta(pg.getByText("Abrir expediente")); await w(1300);
+// Correo leído con IA y audiencia propuesta
+await paso(3, "La IA lee los correos del despacho y entiende qué piden");
+await clic(pg.getByText("Requerimiento del despacho por correo").first()); await w(2200);
+await menu("Agenda"); await w(600);
+await paso(6, "Encontró la audiencia en el auto: se agrega a la agenda con un clic");
+await siEsta(pg.getByText(/LitiGO leyó el auto y encontró/)); await w(1300);
+await clic(pg.getByRole("button", { name: "Agregar a la agenda" })); await w(1500);
+await paso(6, "Todas las audiencias y tareas en una sola agenda");
+await siEsta(pg.getByText(/Audiencia/).first()); await w(1300);
+
+// 2 y 4. Proceso: en qué va, acceso al expediente y renovación
+await menu("Procesos"); await w(600);
+await paso(2, "Cada proceso: en qué va, su última decisión y el acceso al expediente");
+await clic(pg.getByText("11001-31-03-004-2026-99902-00").first()); await w(1200);
+await siEsta(pg.getByText(/Última decisión/).first()); await w(1300);
+// Registrar un enlace que llegó por otro lado
+await paso(4, "¿Un enlace llegó a otro correo? Pégalo y queda asociado al proceso");
+await clic(pg.getByRole("button", { name: "Registrar otro enlace" })); await w(2200);
+await clic(pg.getByRole("button", { name: "Cancelar" })); await w(400);
 await paso(4, "¿El acceso vence o ya venció? Pide uno nuevo al despacho con un clic");
-await clic(pg.getByRole("button", { name: /Pedir renovación|Solicitar nuevo acceso/ })); await w(1900);
-await clic(pg.getByRole("button", { name: "Ya la envié" })); await w(900);
+await clic(pg.getByRole("button", { name: /Pedir renovación|Solicitar nuevo acceso/ })); await w(1800);
+await clic(pg.getByRole("button", { name: "Ya la envié" })); await w(800);
 
-// 3. Novedades con su fuente oficial
-await clic(pg.getByRole("button", { name: /^Novedades/ })); await w(700);
-await paso(3, "Qué cambió desde la última revisión, cada novedad con su fuente oficial y fecha");
-await clic(pg.getByText("Radicación y reparto", { exact: true })); await w(1200);
-await ir(pg.getByTitle("Ver en SAMAI")); await w(1800);
-await paso(3, "Después de revisarla, la convierte en una tarea");
-await clic(pg.getByRole("button", { name: "Crear tarea" })); await w(900);
-await clic(pg.getByPlaceholder("Ej.: Radicar memorial de pruebas")); await pg.keyboard.type("Esperar respuesta al memorial (solicitud 51872)", { delay: 26 }); await w(300);
-await clic(pg.getByText("Esperar decisión del juez")); await w(400);
-await clic(pg.locator("[role=dialog]").getByRole("button", { name: "Crear tarea" })); await w(1000);
+// Historial de actuaciones
+await pg.mouse.wheel(0, -1500); await w(300);
+await clic(pg.getByRole("button", { name: "Ver historial" })); await w(600);
+await paso(2, "Todas las actuaciones del proceso, en orden y con su fuente");
+await pg.mouse.wheel(0, 500); await w(1600); await pg.mouse.wheel(0, -500); await w(400);
+await clic(pg.getByRole("button", { name: "Volver al proceso" })); await w(600);
 
-// 5. Memorial por etapas
-await clic(pg.getByRole("button", { name: /^Memoriales/ })); await w(700);
+// Asistente con IA
+await clic(pg.getByRole("button", { name: "Preguntar sobre este proceso" })); await w(700);
+await paso(2, "Pregúntale al proceso: responde solo con lo registrado y cita cada fuente");
+await clic(pg.getByRole("button", { name: "¿Qué pasó en el último mes?" }));
+// Espera la respuesta: primero aparece "Revisando lo registrado…" y luego se reemplaza por los párrafos con citas.
+const pensando = pg.getByText(/Revisando lo registrado/i).first();
+await pensando.waitFor({ timeout: 10000 }).catch(() => {});
+await pensando.waitFor({ state: "detached", timeout: 90000 }); await w(1200);
+await pg.mouse.move(1500, 500, { steps: 10 }); await pg.mouse.wheel(0, 300); await w(3500);
+await clic(pg.getByRole("button", { name: "Close" }).last()); await w(500);
+
+// 5. Memoriales
+await menu("Memoriales"); await w(600);
 await paso(5, "Cada memorial por etapas: radicado → recibido → incorporado → tramitado");
 await clic(pg.getByText("Solicitud 51872")); await w(1200);
-await siEsta(pg.getByText("etapa actual")); await w(1600);
+await siEsta(pg.getByText("etapa actual")); await w(1500);
 
-// 6. Agenda
-await clic(pg.getByRole("button", { name: /^Agenda/ })); await w(700);
-await paso(6, "Todas las audiencias y tareas en una sola agenda");
-await siEsta(pg.getByText(/tarea.* vencida/i).first()); await w(1100);
-await siEsta(pg.getByText(/Audiencia/).first()); await w(1500);
+// Agregar procesos (uno a uno o desde Excel)
+await paso(2, "Agrega procesos por radicado o carga todos desde un Excel");
+await clic(pg.getByRole("button", { name: "Agregar" })); await w(1800);
+await pg.keyboard.press("Escape"); await w(300);
 
-// Cierre: el tiempo medido y la invitación
+// Cierre
 const seg = await pg.evaluate(() => { const s = Math.floor((Date.now() - Number(sessionStorage.__ini)) / 1000); sessionStorage.removeItem("__paso"); return s; });
 await tarjeta(`${LOGO}
-  <div style="font:600 28px system-ui">22 procesos revisados en ${Math.floor(seg / 60)}:${String(seg % 60).padStart(2, "0")} min</div>
-  <div style="font:400 20px/1.5 system-ui;color:#cbd5e1;max-width:820px;text-align:center">Qué cambió, a qué expedientes tienes acceso, qué memoriales siguen en trámite y qué requiere tu atención.</div>
+  <div style="font:600 28px system-ui">Todo esto en ${Math.floor(seg / 60)}:${String(seg % 60).padStart(2, "0")} min, desde un solo lugar</div>
+  <div style="font:400 20px/1.5 system-ui;color:#cbd5e1;max-width:840px;text-align:center">Qué cambió, a qué expedientes tienes acceso, qué memoriales siguen en trámite y qué requiere tu atención. Con IA que lee correos y autos, y responde sobre cada proceso.</div>
   <div style="font:600 22px system-ui;color:#93c5fd;margin-top:6px">¿Lo probamos con tus procesos reales?</div>
-  <div style="font:400 14px system-ui;color:#94a3b8;max-width:820px;text-align:center">Solo metadatos y enlaces a la fuente oficial · no guarda el contenido de los expedientes · los avisos son informativos y no reemplazan la notificación judicial</div>`);
-await w(6000);
+  <div style="font:400 14px system-ui;color:#94a3b8;max-width:860px;text-align:center">Procesos reales consultados en vivo; los marcados "de ejemplo" son ficticios · solo metadatos y enlaces a la fuente oficial · los avisos no reemplazan la notificación judicial</div>`);
+await w(6500);
 const v = pg.video(); await ctx.close(); await b.close();
-console.log(JSON.stringify({ video: await v.path(), segundosRevision: seg }));
+console.log(JSON.stringify({ video: await v.path(), segundos: seg }));
