@@ -1,5 +1,6 @@
+import { config } from '../config.js';
 import { db, registrar } from '../db/index.js';
-import { IaNoDisponible, MENSAJE_IA_NO_DISPONIBLE, modeloClaude, type ModeloJson } from '../connectors/claude.js';
+import { IaNoDisponible, MENSAJE_IA_NO_DISPONIBLE, modeloIa, type ModeloJson } from '../connectors/claude.js';
 import {
   AVISO_ASISTENTE, ESQUEMA, INSTRUCCIONES, MAX_PREGUNTA, MAX_TURNOS, ProcesoReservado,
   filtrarRespuesta, frasesConocidas, materialDelCaso, pedidoPregunta,
@@ -14,9 +15,19 @@ import { filaAProceso } from './procesos.js';
 // Asistente del caso (POST /api/procesos/:radicado/preguntar). La pregunta y la respuesta viven solo en memoria:
 // no se guardan ni se imprimen. En la bitácora quedan solo conteos.
 
+// Demo pública: cada pregunta cuesta, y cualquiera con el enlace puede crear una cuenta. Se cuenta en la bitácora
+// (desde la medianoche de Bogotá, 05:00 UTC). Fuera de la demo no hay tope.
+function agotoPreguntasDemo(usuarioId: string): boolean {
+  const max = config.ia.maxPreguntasDemo;
+  if (!config.jurado.activo || max <= 0) return false;
+  const n = (db.prepare("SELECT COUNT(*) AS n FROM bitacora WHERE usuario_id = ? AND accion = 'asistente' AND fecha >= ?")
+    .get(usuarioId, `${hoyBogota()}T05:00:00.000Z`) as { n: number }).n;
+  return n >= max;
+}
+
 /** Error con el código HTTP que debe responder la API. */
 export class ErrorAsistente extends Error {
-  constructor(readonly codigo: 400 | 403 | 404 | 503, mensaje: string) { super(mensaje); this.name = 'ErrorAsistente'; }
+  constructor(readonly codigo: 400 | 403 | 404 | 429 | 503, mensaje: string) { super(mensaje); this.name = 'ErrorAsistente'; }
 }
 
 export interface RespuestaAsistente {
@@ -52,7 +63,7 @@ function datosDelCaso(usuarioId: string, radicado: string): DatosCaso | null {
 }
 
 export async function preguntar(
-  usuarioId: string, radicado: string, pregunta: unknown, historial: unknown, modelo: ModeloJson = modeloClaude,
+  usuarioId: string, radicado: string, pregunta: unknown, historial: unknown, modelo: ModeloJson = modeloIa,
 ): Promise<RespuestaAsistente> {
   const datos = datosDelCaso(usuarioId, radicado);
   if (!datos) throw new ErrorAsistente(404, 'No está en sus procesos');
@@ -61,6 +72,9 @@ export async function preguntar(
   if (!texto) throw new ErrorAsistente(400, 'Escriba una pregunta');
   if (texto.length > MAX_PREGUNTA) throw new ErrorAsistente(400, `La pregunta puede tener hasta ${MAX_PREGUNTA} caracteres`);
   const turnos = leerHistorial(historial);
+  if (agotoPreguntasDemo(usuarioId)) {
+    throw new ErrorAsistente(429, `En la demo el asistente responde hasta ${config.ia.maxPreguntasDemo} preguntas al día por cuenta. Vuelve mañana.`);
+  }
 
   const { texto: material, citables } = materialDelCaso(datos);
   let salida: SalidaModelo;

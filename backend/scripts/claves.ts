@@ -7,6 +7,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import nodemailer from 'nodemailer';
 import { config } from '../src/config.js';
 import { capacidades } from '../src/servicios/capacidades.js';
+import { proveedorIa } from '../src/connectors/claude.js';
 
 const probar = process.argv.includes('--probar');
 const ok = (s: string) => console.log(`  ✔ ${s}`);
@@ -19,8 +20,8 @@ const base = config.oauth.urlBase;
 console.log(`\nLitiGO · claves en backend/.env (OAUTH_URL_BASE = ${base})\n`);
 
 console.log('IA (lectura de autos, asistente del caso, lectura de correos)');
-if (c.ia) ok('ANTHROPIC_API_KEY configurada');
-else no('Falta ANTHROPIC_API_KEY: créala en https://platform.claude.com (API keys)');
+if (c.ia) ok(proveedorIa() === 'openai' ? `OPENAI_API_KEY configurada (modelo ${config.ia.openaiModelo})` : 'ANTHROPIC_API_KEY configurada (Claude)');
+else no('Falta la clave de IA: ANTHROPIC_API_KEY (https://platform.claude.com) u OPENAI_API_KEY (https://platform.openai.com)');
 
 console.log('\nIngreso con Google y Gmail de solo lectura');
 const g = falta([['GOOGLE_CLIENT_ID', config.oauth.google.clientId], ['GOOGLE_CLIENT_SECRET', config.oauth.google.secreto]]);
@@ -58,7 +59,15 @@ if (!/^https?:\/\/[^/]+$/.test(base)) {
 
 if (probar) {
   console.log('\nPrueba en vivo (no genera texto ni envía correos)');
-  if (c.ia) {
+  if (c.ia && config.ia.openaiKey && !(config.ia.apiKey && config.ia.proveedor !== 'openai')) {
+    try {
+      const r = await fetch(`https://api.openai.com/v1/models/${config.ia.openaiModelo}`, { headers: { authorization: `Bearer ${config.ia.openaiKey}` } });
+      if (r.ok) ok(`OpenAI aceptó la clave y el modelo ${config.ia.openaiModelo}`);
+      else if (r.status === 401) no('OpenAI rechazó la clave (401)');
+      else if (r.status === 404) no(`OpenAI no tiene el modelo ${config.ia.openaiModelo} para esta clave: cambia OPENAI_MODEL`);
+      else no(`OpenAI respondió ${r.status}`);
+    } catch { no('Sin conexión con OpenAI'); }
+  } else if (c.ia) {
     try { await new Anthropic({ apiKey: config.ia.apiKey }).models.retrieve('claude-opus-5-5'); ok('Anthropic aceptó la clave'); }
     catch (e) {
       if (e instanceof Anthropic.AuthenticationError) no('Anthropic rechazó la clave (401)');

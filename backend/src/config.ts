@@ -89,10 +89,16 @@ export const config = {
     diasAviso: Number(process.env.DIAS_AVISO_ACCESO ?? 3),
   },
 
-  // IA (Claude): lectura de autos, asistente del caso y clasificación de correos. Sin clave, no se ofrece.
+  // IA: lectura de autos, asistente del caso y clasificación de correos. Sin clave, no se ofrece.
+  // Proveedor: Claude (ANTHROPIC_API_KEY) u OpenAI (OPENAI_API_KEY). Con las dos, manda IA_PROVEEDOR (por defecto Claude).
   ia: {
     apiKey: (process.env.ANTHROPIC_API_KEY ?? '').trim(),
+    openaiKey: (process.env.OPENAI_API_KEY ?? '').trim(),
+    openaiModelo: (process.env.OPENAI_MODEL ?? '').trim() || 'gpt-5-mini',
+    proveedor: (process.env.IA_PROVEEDOR ?? '').trim().toLowerCase(),
     timeoutMs: 120_000,
+    // Demo pública: preguntas al asistente por cuenta y por día (cada una cuesta). 0 = sin tope.
+    maxPreguntasDemo: Number(process.env.DEMO_MAX_PREGUNTAS_IA ?? 15),
   },
 
   // Ingreso con Google o Microsoft y Gmail de solo lectura. Sin cliente configurado, el botón no aparece.

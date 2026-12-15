@@ -11,7 +11,7 @@ import { enlaceNotificacion, enlacePrincipal, enlaceSala } from './enlaces.js';
 import { datosOriginales } from './reenvio.js';
 import { asegurarProceso } from '../servicios/procesos.js';
 import { guardarAudiencia, guardarEvento } from '../servicios/novedades.js';
-import { iaDisponible, IaNoDisponible, modeloClaude, type ModeloJson } from '../connectors/claude.js';
+import { iaDisponible, IaNoDisponible, modeloIa, type ModeloJson } from '../connectors/claude.js';
 import { esReservado } from '../domain/bandeja.js';
 import { enlaceGmail, leerGmail, marcarLectura, PermisoRetirado } from './gmail.js';
 import { leerCorreoConIa, type LecturaIa } from './ia.js';
@@ -87,7 +87,7 @@ async function procesarBuzonYa(usuarioId: string, opciones: OpcionesBuzon): Prom
   // Los acuses se rehacen en cada corrida, porque se vuelve a leer todo el buzón.
   db.prepare("DELETE FROM solicitudes WHERE usuario_id = ? AND fuente = 'correo'").run(usuarioId);
   const r: ResumenCorreos = { leidos: correos.length, sinDestinatario: deCarpeta.filter((c) => !c.destinatarios.length).length, ilegibles: ilegibles + ilegiblesGmail, oficiales: 0, bloqueados: [], porTipo: {}, enlacesTotales: 0, enlacesAsociados: 0, gmail, leidosConIa: 0 };
-  const modelo = opciones.modelo !== undefined ? opciones.modelo : iaDisponible() ? modeloClaude : null;
+  const modelo = opciones.modelo !== undefined ? opciones.modelo : iaDisponible() ? modeloIa : null;
   const ia = { modelo, quedan: MAXIMO_IA_POR_CORRIDA, nombres: nombre ? [nombre] : [] };
 
   for (const c of correos) {

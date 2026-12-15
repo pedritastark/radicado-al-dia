@@ -1,5 +1,5 @@
 import { db, nuevoId, ahora, registrar } from '../db/index.js';
-import { IaNoDisponible, iaDisponible, modeloClaude, type ModeloJson } from '../connectors/claude.js';
+import { IaNoDisponible, iaDisponible, modeloIa, type ModeloJson } from '../connectors/claude.js';
 import { esPdfOficial, fuenteDe, textoDeProvidencia, type LeerProvidencia } from '../connectors/providencia.js';
 import { claveActuacion, esReservado } from '../domain/bandeja.js';
 import { ESQUEMA, INSTRUCCIONES, contenido, fechaHora, fijaAudiencia, titulo, validar, type Modalidad } from '../domain/citaciones.js';
@@ -81,9 +81,9 @@ const enCurso = new Set<string>();
  * Lee hasta `tope` autos pendientes del usuario y guarda las audiencias que proponen. Una lectura que falla se marca
  * 'fallo' y se sigue con las demás. Con el modelo real y sin clave, no se intenta nada.
  */
-export async function leerAutosPendientes(usuarioId: string, modelo: ModeloJson = modeloClaude, opciones: Opciones = {}): Promise<ResultadoLectura> {
+export async function leerAutosPendientes(usuarioId: string, modelo: ModeloJson = modeloIa, opciones: Opciones = {}): Promise<ResultadoLectura> {
   const res: ResultadoLectura = { leidos: 0, propuestas: 0, fallos: 0, pendientes: 0 };
-  if ((modelo === modeloClaude && !iaDisponible()) || enCurso.has(usuarioId)) return res;
+  if ((modelo === modeloIa && !iaDisponible()) || enCurso.has(usuarioId)) return res;
   enCurso.add(usuarioId);
   try {
     const hoy = opciones.hoy ?? hoyBogota();
