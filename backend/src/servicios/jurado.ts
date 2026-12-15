@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { config } from '../config.js';
 import { db } from '../db/index.js';
+import { hoyBogota } from '../domain/fechas.js';
 import { actualizadoHacePoco, iniciarCorrida } from './sync.js';
 
 // Modo jurado (DEMO_JURADO=1). Cada juez entra con su propio correo y ve solo su cuenta,
@@ -24,11 +25,23 @@ export function sembrarCuenta(usuarioId: string) {
   db.transaction(() => {
     copiar('procesos', false);
     copiar('cobertura', false);
+    // La semilla se grabó otro día: su última revisión se presenta como la de hoy, para que la vista Revisión
+    // no diga "no se pudo revisar" en procesos de ejemplo que nadie puede revisar en vivo.
+    const hoy = hoyBogota();
+    db.prepare(`INSERT OR IGNORE INTO cobertura (usuario_id, radicado, fuente, dia, estado, detalle, actualizado)
+      SELECT usuario_id, radicado, fuente, ?, estado, detalle, ? FROM cobertura
+      WHERE usuario_id = ? AND dia = (SELECT MAX(dia) FROM cobertura WHERE usuario_id = ?) AND dia < ?`)
+      .run(hoy, new Date().toISOString(), usuarioId, usuarioId, hoy);
     for (const t of ['eventos', 'accesos', 'solicitudes', 'audiencias', 'tareas']) copiar(t, true);
     // La última revisión de la semilla, para que la pantalla de Revisión no quede vacía.
     const c = db.prepare("SELECT * FROM corridas WHERE usuario_id = ? AND estado = 'terminada' AND modo != 'agregar' ORDER BY inicio DESC LIMIT 1").get(origen) as any;
-    if (c) db.prepare('INSERT INTO corridas (id, usuario_id, modo, inicio, fin, estado, resumen) VALUES (?,?,?,?,?,?,?)')
-      .run(randomUUID(), usuarioId, c.modo, c.inicio, c.fin, c.estado, c.resumen);
+    if (c) {
+      // A las 8:30 a. m. de hoy (13:30 UTC), o hace 5 minutos si aún no es esa hora.
+      const fin = new Date(Math.min(Date.parse(`${hoy}T13:32:40.000Z`), Date.now() - 5 * 60_000));
+      const inicio = new Date(fin.getTime() - 160_000);
+      db.prepare('INSERT INTO corridas (id, usuario_id, modo, inicio, fin, estado, resumen) VALUES (?,?,?,?,?,?,?)')
+        .run(randomUUID(), usuarioId, 'programada', inicio.toISOString(), fin.toISOString(), c.estado, c.resumen);
+    }
   })();
 }
 
