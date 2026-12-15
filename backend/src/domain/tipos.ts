@@ -62,6 +62,7 @@ export interface Acceso {
   claveRecibida: boolean;
   asociacion: 'confirmada' | 'revisar' | 'sin_radicado';
   estado: EstadoAcceso; // se calcula al leer, con la fecha de hoy
+  manual: boolean; // lo registró el abogado (no llegó por el buzón): solo esos se pueden quitar
 }
 
 export interface Solicitud {

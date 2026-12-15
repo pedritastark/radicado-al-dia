@@ -1,6 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { db, nuevoId, registrar } from '../db/index.js';
-import { hoyBogota } from '../domain/fechas.js';
+import { db, registrar } from '../db/index.js';
 import { parsear } from '../domain/radicado.js';
 import { consultaPublica, LimiteConsultas } from '../servicios/consulta-publica.js';
 import { AVISO_LEGAL } from '../domain/tipos.js';
@@ -20,12 +19,15 @@ import { rutasOauth } from './oauth.js';
 import { rutasPreferencias } from './preferencias.js';
 import { rutasPropuestas } from './propuestas.js';
 import { rutasGmail } from './gmail.js';
+import { rutasAccesos } from './accesos.js';
+import { AccesoInvalido, registrarAccesoManual } from '../servicios/accesos-manuales.js';
 
 export async function rutas(app: FastifyInstance) {
   app.get('/api/salud', async () => ({ ok: true }));
   // Resumen diario por correo y su baja (archivo propio).
   app.register(rutasPreferencias);
   await app.register(rutasGmail); // Gmail de solo lectura: api/gmail.ts
+  app.register(rutasAccesos); // Enlaces de expediente registrados a mano: api/accesos.ts
 
   // Qué funciones opcionales están configuradas en este servidor: el front oculta las que no.
   app.get('/api/capacidades', async () => capacidades());
@@ -98,11 +100,9 @@ export async function rutas(app: FastifyInstance) {
       const p = agregarProceso(req.usuarioId, String(req.body?.radicado ?? ''));
       if (!p) return rep.code(400).send({ error: 'El radicado debe tener 23 dígitos' });
       if (enlace) {
-        const id = nuevoId();
-        const sistema = /sharepoint|onedrive|1drv\.ms/i.test(enlace) ? 'onedrive' : 'sgde';
-        db.prepare(`INSERT INTO accesos (id, usuario_id, radicado, sistema, enviado, vence, enlace, asociacion, id_mensaje) VALUES (?,?,?,?,?,?,?,?,?)`)
-          .run(id, req.usuarioId, p.radicado, sistema, hoyBogota(), vence, enlace, 'confirmada', `manual-${id}`);
-        registrar(req.usuarioId, 'acceso_manual', { radicado: p.radicado });
+        // El proceso ya quedó agregado: si el enlace no sirve, se dice, pero el proceso no se pierde.
+        try { registrarAccesoManual(req.usuarioId, { radicado: p.radicado, enlace, vence }); }
+        catch (e) { if (!(e instanceof AccesoInvalido)) throw e; return { ...p, avisoEnlace: e.message }; }
       }
       return p;
     });

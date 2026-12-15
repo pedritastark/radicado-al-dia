@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
-import { CalendarPlus, Download, FilePlus2, FileUp, FolderPlus, ListChecks, Loader2, MapPin, Plus, Video, X } from "lucide-react";
+import { CalendarPlus, Download, FilePlus2, FileUp, FolderPlus, Link2, ListChecks, Loader2, MapPin, Plus, Video, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -13,24 +13,25 @@ import { ubicacion } from "@/lib/ubicacion";
 import { COLOR_ETAPA } from "@/lib/etapas";
 import { useBandeja } from "./estado";
 import { campoModal, ModalFormulario, SelectorProceso } from "./modal";
+import { ModalEnlace } from "./registrar-enlace";
 
 const CLAVE_ETAPA = ["radicada", "recibida", "incorporada", "en_revision", "tramitada"] as const;
 const hoyISO = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
 const campo = "h-9 w-full rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 /**
- * Botón flotante para agregar a mano lo que no llegó solo: un proceso por radicado
+ * Botón flotante para agregar a mano lo que no llegó solo: un proceso por radicado, el enlace de un expediente,
  * un memorial radicado en ventanilla o de forma presencial, o una audiencia para la agenda.
  */
 export function BotonAgregar() {
   const { nuevaTarea } = useBandeja();
-  const [abierto, setAbierto] = useState<"proceso" | "solicitud" | "audiencia" | null>(null);
+  const [abierto, setAbierto] = useState<"proceso" | "enlace" | "solicitud" | "audiencia" | null>(null);
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger
           aria-label="Agregar"
-          title="Agregar una tarea, un proceso, un memorial o una audiencia"
+          title="Agregar una tarea, un proceso, un enlace de expediente, un memorial o una audiencia"
           className="fixed right-6 bottom-6 z-40 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg ring-4 ring-background transition-transform outline-none hover:scale-105 focus-visible:ring-ring data-[popup-open]:rotate-45"
         >
           <Plus className="size-6" />
@@ -47,6 +48,10 @@ export function BotonAgregar() {
             <FolderPlus />
             <span>Proceso</span>
           </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setAbierto("enlace")} className="gap-3 py-2">
+            <Link2 />
+            <span>Enlace de expediente</span>
+          </DropdownMenuItem>
           <DropdownMenuItem onClick={() => setAbierto("solicitud")} className="gap-3 py-2">
             <FilePlus2 />
             <span>Memorial</span>
@@ -59,6 +64,7 @@ export function BotonAgregar() {
       </DropdownMenu>
 
       {abierto === "proceso" && <ModalProceso cerrar={() => setAbierto(null)} />}
+      {abierto === "enlace" && <ModalEnlace cerrar={() => setAbierto(null)} />}
       {abierto === "solicitud" && <FormSolicitud cerrar={() => setAbierto(null)} />}
       {abierto === "audiencia" && <FormAudiencia cerrar={() => setAbierto(null)} />}
     </>

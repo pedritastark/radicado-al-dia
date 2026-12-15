@@ -3,7 +3,7 @@
 import { COLOR_ETAPA } from "@/lib/etapas";
 import { ubicacion } from "@/lib/ubicacion";
 import { useState } from "react";
-import { anotarEnBitacora, borradorAcceso, type BorradorAcceso } from "@/lib/api";
+import { anotarEnBitacora, borradorAcceso, quitarAcceso, type BorradorAcceso } from "@/lib/api";
 import { riesgoAudiencia } from "@/lib/alertas";
 import {
   ArrowLeft,
@@ -25,6 +25,7 @@ import {
   CircleHelp,
   X,
   ListPlus,
+  Link2,
 } from "lucide-react";
 import { Dialog } from "@base-ui/react/dialog";
 import { cn } from "cn";
@@ -58,6 +59,7 @@ import { DespuesDelMemorial } from "./decisiones-memorial";
 import { HitoFicha } from "./hito";
 import { AsistenteBoton } from "./asistente";
 import { PropuestasAudiencia } from "./propuestas";
+import { ModalEnlace } from "./registrar-enlace";
 import { BotonesRespuesta } from "./buzon";
 
 /** Un enlace con aspecto de botón. cn resuelve los bordes que se pisan entre variantes, igual que en <Button>. */
@@ -454,15 +456,18 @@ function Datos({
 }
 
 function Acceso({ proceso: p, soloAcciones, compacto }: { proceso: Proceso; soloAcciones?: boolean; compacto?: boolean }) {
-  const { confirmarSolicitudAcceso } = useBandeja();
+  const { confirmarSolicitudAcceso, recargar } = useBandeja();
   const [borrador, setBorrador] = useState<BorradorAcceso | null>(null);
+  const [registrando, setRegistrando] = useState(false);
+  const [quitando, setQuitando] = useState(false);
+  const [errorQuitar, setErrorQuitar] = useState("");
   const [preparando, setPreparando] = useState(false);
   const [error, setError] = useState("");
   const [copiado, setCopiado] = useState(false);
   const pedida = p.solicitudAcceso;
   const canal = canalAcceso(p);
   const sistema = NOMBRE_SISTEMA[sistemaExpediente(p)];
-  const { estado, vence, compartido, enlace } = p.acceso;
+  const { estado, vence, compartido, enlace, idAcceso, registradoPorUsted } = p.acceso;
   const puedeAbrir = enlace && (estado === "vigente" || estado === "sin_vencimiento" || estado === "por_vencer");
 
   async function preparar() {
@@ -479,6 +484,19 @@ function Acceso({ proceso: p, soloAcciones, compacto }: { proceso: Proceso; solo
     confirmarSolicitudAcceso(p.id);
     setBorrador(null);
   };
+  // Solo los que registró el abogado: los del buzón vuelven en la siguiente revisión.
+  async function quitar() {
+    if (!idAcceso || !window.confirm("¿Quitar este enlace? Solo se borra de LitiGO: el acceso en el despacho no cambia.")) return;
+    setQuitando(true);
+    setErrorQuitar("");
+    try {
+      await quitarAcceso(idAcceso);
+      await recargar();
+    } catch (e) {
+      setErrorQuitar((e as Error).message);
+    }
+    setQuitando(false);
+  }
 
   return (
     <section>
@@ -490,7 +508,7 @@ function Acceso({ proceso: p, soloAcciones, compacto }: { proceso: Proceso; solo
           </IndicadorAcceso>
           <p className="mt-1 text-muted-foreground">
             {compartido
-              ? `Expediente en ${sistema} · enlace recibido en tu correo el ${diaMes(compartido)}${vence ? ` · ${estado === "vencido" ? "venció" : "vence"} el ${fechaLarga(vence, false)}` : " · sin fecha de vencimiento"}`
+              ? `Expediente en ${sistema} · enlace ${registradoPorUsted ? "registrado por ti, llegó" : "recibido en tu correo"} el ${diaMes(compartido)}${vence ? ` · ${estado === "vencido" ? "venció" : "vence"} el ${fechaLarga(vence, false)}` : " · sin fecha de vencimiento"}`
               : canal === "samai"
                 ? "Expediente en SAMAI · el acceso se pide en la Ventanilla Virtual del Consejo de Estado."
                 : `Expediente en ${sistema} · el despacho aún no ha compartido el enlace a tu correo.`}
@@ -515,10 +533,22 @@ function Acceso({ proceso: p, soloAcciones, compacto }: { proceso: Proceso; solo
                 {estado === "por_vencer" ? "Pedir renovación" : estado === "sin_acceso" ? "Solicitar acceso" : "Solicitar nuevo acceso"}
               </Button>
             )}
+            {!soloAcciones && (
+              <Button variant={pedida ? "outline" : "ghost"} size="sm" onClick={() => setRegistrando(true)} title="Para un enlace que no llegó por tu buzón conectado">
+                <Link2 /> {pedida ? "Ya me llegó el enlace" : enlace ? "Registrar otro enlace" : "Registrar enlace"}
+              </Button>
+            )}
+            {!soloAcciones && !compacto && registradoPorUsted && (
+              <Button variant="ghost" size="sm" onClick={quitar} disabled={quitando} className="text-muted-foreground">
+                {quitando ? <Loader2 className="animate-spin" /> : <X />} Quitar
+              </Button>
+            )}
           </div>
         )}
       </div>
       {error && <p className="mt-3 text-sm text-destructive">No se pudo preparar la solicitud. {error}</p>}
+      {errorQuitar && <p className="mt-3 text-sm text-destructive">No se pudo quitar el enlace. {errorQuitar}</p>}
+      {registrando && <ModalEnlace procesoId={p.id} cerrar={() => setRegistrando(false)} />}
 
       {borrador && borrador.canal !== "correo" && (
         <div className="mt-4 rounded-md border px-4 py-3 text-sm">

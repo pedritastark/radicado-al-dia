@@ -25,6 +25,10 @@ export interface Proceso {
     enlace?: string; // enlace del expediente que llegó en ese correo
     /** Dónde está el expediente. SIUGJ no se incluye: el reto lo deja por fuera. */
     sistema?: SistemaExpediente;
+    /** Id del enlace que se muestra. */
+    idAcceso?: string;
+    /** El enlace lo registró el abogado (no llegó por el buzón): se puede quitar. */
+    registradoPorUsted?: boolean;
   };
   /** Cuándo confirmó el abogado que pidió un nuevo acceso. Vuelve a null cuando llega el enlace. */
   solicitudAcceso: string | null;

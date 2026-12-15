@@ -126,6 +126,9 @@ interface Proceso {
     vence?: string;          // ISO, final del día
     compartido?: string;     // ISO: fecha del correo del despacho que trajo el enlace
     enlace?: string;         // enlace del expediente que llegó en ese correo
+    sistema?: "sgde" | "onedrive" | "samai";
+    idAcceso?: string;       // id del enlace que se muestra
+    registradoPorUsted?: boolean;  // true si lo registró el abogado a mano (sección 4): solo esos se pueden quitar
   };
   solicitudAcceso: string | null;  // cuándo confirmó el abogado que pidió un nuevo acceso
   estadoProcesal?: "tramite" | "despacho" | "ejecucion" | "alerta" | "terminado"; // opcional, ver abajo
@@ -328,10 +331,16 @@ Todas las rutas, menos el ingreso, piden `Authorization: Bearer <sesion>` y resp
 | "Ya la envié" / "Ya la pedí" | POST | `/api/procesos/:id/solicitud-acceso` | `{ enviada: true }` → `{ enviada: ISO }` |
 | "Agregar por radicado" | POST | `/api/procesos` | `{ radicado }` → `Proceso`. Se revisa por detrás |
 | "Importar procesos" (archivo o lista pegada) | POST | `/api/procesos/lote` | `{ radicados: string[] }` (hasta 500) → `{ agregados: string[], yaEstaban: string[], sinCupo: string[], invalidos: number, aviso?: string }`. Ver abajo |
+| "Agregar por radicado" con enlace | POST | `/api/procesos` | `{ radicado, enlace?, vence? }` → `Proceso`. Si el enlace no sirve, el proceso queda agregado y vuelve `avisoEnlace` |
+| "Registrar enlace" (detalle del proceso o botón + → Enlace de expediente) | POST | `/api/accesos` | `{ radicado, enlace, vence?: "AAAA-MM-DD" \| null, recibido?: "AAAA-MM-DD" \| null }` → `{ ok, id, nuevo }`. Ver abajo |
+| "Leer correo" (en el mismo formulario) | POST | `/api/accesos/leer` | `{ texto }` (hasta 100.000 caracteres) → `LecturaCorreo`. No guarda nada |
+| "Quitar" un enlace registrado a mano | DELETE | `/api/accesos/:id` | → `{ ok }`. `404` si no es suyo o llegó por el buzón |
 | "Ejecutar ahora" | POST | `/api/corridas` | `{ modo: "Manual" }` → `Corrida` en curso |
 | Bitácora | POST | `/api/bitacora` | `{ recurso, id }` → `{ ok }`. Solo el tipo de recurso y su id |
 
 **Importar procesos.** El botón "+" → Proceso acepta un archivo CSV/TSV (o Excel guardado como CSV) o una lista pegada en el campo del radicado. El archivo se lee **en el navegador** (`web/src/lib/importar.ts`): busca la columna "radicado" (o "número de radicación"); sin ella, toma cualquier celda con 23 dígitos, tolerando espacios, guiones, puntos y comillas. Muestra antes un resumen ("N radicados válidos · M repetidos · K inválidos (filas …)") y al servidor manda **solo la lista de radicados**: ni el archivo ni sus otras columnas (pueden traer nombres de partes). La plantilla (`plantilla-radicados-litigo.csv`, encabezado `radicado` y un ejemplo ficticio que no se importa) se genera en el navegador. Un `.xlsx` no se lee sin librería: se pide guardarlo como CSV. El servidor valida cada radicado igual que el alta de uno en uno (23 dígitos) y aplica el **tope del modo jurado** a cada uno, contando los recién agregados: lo que no cupo vuelve en `sinCupo` con `aviso`. Los nuevos se revisan por detrás en **una sola** corrida (`modo: "agregar"`). En la bitácora queda solo el conteo. Pruebas del lector: `backend/node_modules/.bin/tsx --test web/src/lib/importar.test.ts`.
+
+**Enlaces registrados a mano** (idea de VIGILO, MIT; `backend/src/servicios/accesos-manuales.ts`). Para quien no conectó su buzón, o cuando el despacho respondió por otro medio. El proceso debe estar en la cuenta (`404` si no). El enlace debe ser `https://` (se limpian los "safelinks" de Outlook); `recibido` no puede ser futuro y `vence` no puede ser anterior a `recibido`. Si `recibido` es hoy, se guarda con la hora exacta: así el enlace nuevo cumple la solicitud de acceso de hoy (`solicitudAcceso` vuelve a `null`). El mismo enlace para el mismo proceso no se repite: solo se actualiza `vence`. Se guarda como cualquier acceso (`id_mensaje = "manual-…"`, `asociacion = "confirmada"`, sin remitente verificado) y en la bitácora solo queda el radicado. **Leer correo** recibe el correo pegado y devuelve `{ radicados[], enlace, otrosEnlaces[], vence, recibido, remitente: { correo, oficial } | null, claveRecibida, avisos[] }`: oculta la clave antes de leerlo, prefiere el enlace de SharePoint, OneDrive o SGDE y **avisa si el remitente no es de un dominio oficial de la Rama** (posible phishing). El texto se descarta al responder: no va a la base ni a la bitácora. Pruebas: `backend/src/api/accesos.test.ts`.
 
 **Audiencias propuestas por la IA (autos).** Solo con `ANTHROPIC_API_KEY` (`capacidades.ia`). Al final de cada revisión de fuentes, por detrás y sin romperla si falla, `servicios/citaciones.ts` (`leerAutosPendientes`) toma hasta 10 decisiones de los últimos 60 días cuyo tipo dice que fijan, señalan, aplazan o reprograman una audiencia (`domain/citaciones.ts`, `fijaAudiencia`), que tienen providencia oficial (`enlace_notificacion.providencia`; si no, `url_fuente` solo si es un PDF de Publicaciones Procesales o de la CPNU) y que no se han leído (`lecturas_ia`, origen `auto`; un fallo se reintenta al día siguiente). Los procesos con reserva no pasan por la IA. `connectors/providencia.ts` descarga el PDF **solo** de esos dos hosts (máx. 15 MB, 30 s, en memoria), saca el texto con `unpdf`, tapa nombres, documentos y contactos (`tapar`) y deja los últimos 40.000 caracteres (la parte resolutiva). El modelo devuelve JSON con esquema; `validar` exige que el fragmento de la fecha (y de la hora) esté escrito en el auto, lo vuelve a leer en código (números o letras: «cinco (5) de marzo de dos mil veintisiete») y descarta lo que no coincida, lo pasado y los enlaces que no estén en el texto. Del auto solo se guarda tipo, fecha, hora, modalidad, enlace y la URL de la providencia (`propuestas_audiencia`); en la bitácora, solo conteos. Nada entra solo a la agenda.
 
@@ -454,7 +463,7 @@ Esto es lo que el back debe respaldar:
 1. **Ingresar** con el correo → `POST /api/auth/correo`.
 2. **Ver procesos y expedientes compartidos** → `GET /api/bandeja` (`procesos[].acceso`).
 3. **Identificar novedades** desde la última revisión → `novedades[]` + `leida`.
-4. **Recuperar un expediente vencido** → `POST /api/procesos/:id/solicitud-acceso`.
+4. **Recuperar un expediente vencido** → `POST /api/procesos/:id/solicitud-acceso`; cuando el despacho responde, el enlace nuevo llega por el buzón o se registra con `POST /api/accesos`.
 5. **Consultar un memorial** y su etapa → `solicitudes[]`.
 6. **Revisar la próxima audiencia** → `audiencias[]`.
 7. **Recibir el resumen** de lo que requiere atención → lo arma el front con los mismos datos.

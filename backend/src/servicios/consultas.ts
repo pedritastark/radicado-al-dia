@@ -35,6 +35,7 @@ export function accesos(usuarioId: string, radicado?: string): Acceso[] {
     remitenteDominio: a.remitente_dominio, remitenteVerificado: Boolean(a.remitente_verificado), enviado: a.enviado,
     vence: a.vence, enlace: a.enlace, claveRecibida: Boolean(a.clave_recibida), asociacion: a.asociacion,
     estado: estadoAcceso(a.vence, hoy, config.accesos.diasAviso),
+    manual: String(a.id_mensaje).startsWith('manual-'),
   }));
 }
 

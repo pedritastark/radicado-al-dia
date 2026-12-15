@@ -14,7 +14,7 @@ export class ErrorApi extends Error {
   }
 }
 
-async function pedir<T>(metodo: "GET" | "POST" | "PATCH", ruta: string, cuerpo?: object): Promise<T> {
+async function pedir<T>(metodo: "GET" | "POST" | "PATCH" | "DELETE", ruta: string, cuerpo?: object): Promise<T> {
   // La sesión dura lo que dure la pestaña.
   const sesion = sessionStorage.getItem(CLAVE);
   let r: Response;
@@ -73,6 +73,23 @@ export const leerTodas = () => pedir("POST", "/novedades/leer-todas");
 export const destacarProceso = (id: string, destacado: boolean) => pedir("PATCH", `/procesos/${id}`, { destacado });
 /** Con enlace, guarda también el acceso al expediente (solo enlace y vencimiento). */
 export const agregarProceso = (radicado: string, acceso?: { enlace: string; vence: string | null }) => pedir<Proceso>("POST", "/procesos", { radicado, ...acceso });
+/** Enlace de expediente registrado a mano, para un proceso que ya está en la cuenta. Solo enlace y fechas. */
+export const registrarAcceso = (a: { radicado: string; enlace: string; vence: string | null; recibido: string | null }) =>
+  pedir<{ ok: true; id: string; nuevo: boolean }>("POST", "/accesos", a);
+/** Solo los enlaces que registró el propio abogado. */
+export const quitarAcceso = (id: string) => pedir("DELETE", `/accesos/${id}`);
+/** Lo que el servidor encontró en un correo pegado. El texto no se guarda: se descarta al responder. */
+export interface LecturaCorreo {
+  radicados: string[];
+  enlace: string | null;
+  otrosEnlaces: string[];
+  vence: string | null;
+  recibido: string | null;
+  remitente: { correo: string; oficial: boolean } | null;
+  claveRecibida: boolean;
+  avisos: string[];
+}
+export const leerCorreoPegado = (texto: string) => pedir<LecturaCorreo>("POST", "/accesos/leer", { texto });
 /** Importar desde un archivo: solo viaja la lista de radicados (el archivo se lee en el navegador). */
 export type ResultadoLote = { agregados: string[]; yaEstaban: string[]; sinCupo: string[]; invalidos: number; aviso?: string };
 export const agregarLote = (radicados: string[]) => pedir<ResultadoLote>("POST", "/procesos/lote", { radicados });

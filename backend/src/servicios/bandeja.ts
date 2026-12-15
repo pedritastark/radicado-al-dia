@@ -67,6 +67,7 @@ export function procesosB(usuarioId: string) {
         ...(a?.vence && { vence: finDelDia(a.vence) }),
         ...(a && { compartido: fechaIso(a.enviado) }),
         ...(a?.enlace && { enlace: a.enlace }),
+        ...(a && { idAcceso: a.id, registradoPorUsted: a.manual }),
         // Dónde está el expediente: SGDE, OneDrive del juzgado o SAMAI. Sin enlace, se deduce de la jurisdicción.
         sistema: (a?.sistema === 'onedrive' || a?.sistema === 'samai' ? a.sistema : p.jurisdiccion === 'contencioso' ? 'samai' : 'sgde') as 'sgde' | 'onedrive' | 'samai',
       },
