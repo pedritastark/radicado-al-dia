@@ -32,7 +32,8 @@ export interface DatosProceso {
 
 export type ResultadoConsulta =
   // publicaciones: las leídas del despacho en esta corrida, para unir las decisiones de la CPNU sin volver a pedirlas.
-  | { radicado: string; estado: 'ok'; proceso: DatosProceso; actuaciones: Actuacion[]; detalle?: string; publicaciones?: Publicacion[] }
+  // omitida: no se le pidió el detalle a la fuente (no hacía falta); lo ya guardado sigue vigente y no se recalcula.
+  | { radicado: string; estado: 'ok'; proceso: DatosProceso; actuaciones: Actuacion[]; detalle?: string; publicaciones?: Publicacion[]; omitida?: boolean }
   | { radicado: string; estado: 'no_encontrado'; detalle?: string }
   | { radicado: string; estado: 'error'; detalle: string };
 

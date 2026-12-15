@@ -198,6 +198,14 @@ CREATE TABLE IF NOT EXISTS cobertura (
   PRIMARY KEY (usuario_id, radicado, fuente, dia)
 );
 
+-- Última respuesta de Croma (SAMAI) por proceso: con ella se decide si hace falta volver a pagar la consulta.
+CREATE TABLE IF NOT EXISTS samai_consultas (
+  usuario_id TEXT NOT NULL,
+  radicado TEXT NOT NULL,
+  ultima TEXT NOT NULL,           -- ISO; el día en Bogotá es lo que se compara con la CPNU
+  PRIMARY KEY (usuario_id, radicado)
+);
+
 -- Publicaciones ya leídas del portal, para no abrirlas dos veces. Sin nombres de archivo: solo año-consecutivo, tipo y enlace.
 CREATE TABLE IF NOT EXISTS publicaciones (
   id TEXT PRIMARY KEY,

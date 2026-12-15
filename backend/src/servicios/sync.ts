@@ -5,6 +5,7 @@ import type { EstadoCobertura, Fuente, Proceso } from '../domain/tipos.js';
 import type { ConectorNovedades } from '../connectors/tipos.js';
 import { cromaCpnu } from '../connectors/croma/cpnu.js';
 import { cromaSamai } from '../connectors/croma/samai.js';
+import { samaiConAhorro } from '../connectors/samai-con-ahorro.js';
 import { cpnuDirecto } from '../connectors/cpnu-directo.js';
 import { publicacionesProcesales } from '../connectors/publicaciones.js';
 import { leerMockCe } from '../connectors/mock-ce.js';
@@ -16,8 +17,10 @@ import { iaDisponible } from '../connectors/claude.js';
 import { leerAutosPendientes } from './citaciones.js';
 
 // Conectores activos. La CPNU se consulta por su API pública; en modo fixtures se leen los datos guardados, sin red.
-function conectores(): ConectorNovedades[] {
-  return [config.modoDatos === 'vivo' && config.cpnuDirecta.activa ? cpnuDirecto : cromaCpnu, cromaSamai, publicacionesProcesales];
+// SAMAI va por Croma; con la CPNU directa, Croma se consulta solo cuando la CPNU muestra un cambio o no tiene el proceso.
+function conectores(usuarioId: string): ConectorNovedades[] {
+  const directa = config.modoDatos === 'vivo' && config.cpnuDirecta.activa;
+  return [directa ? cpnuDirecto : cromaCpnu, directa && config.samai.ahorro ? samaiConAhorro(usuarioId) : cromaSamai, publicacionesProcesales];
 }
 
 function cobertura(usuarioId: string, radicado: string, fuente: Fuente, estado: EstadoCobertura, detalle: string | null = null) {
@@ -124,7 +127,7 @@ export async function ejecutarCorrida(usuarioId: string, modo = 'completa', solo
       res.segundos![c.fuente] = Math.round((Date.now() - t0) / 1000);
       return resultados;
     };
-    const [cpnu, samai, publicaciones] = conectores();
+    const [cpnu, samai, publicaciones] = conectores(usuarioId);
     // Cada decisión de la CPNU con el estado que la notificó y su providencia, con lo que ya trajeron las dos fuentes.
     const enlazar = async () => {
       const deCpnu = await revisar(cpnu);

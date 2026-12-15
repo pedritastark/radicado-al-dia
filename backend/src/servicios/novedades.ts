@@ -109,7 +109,8 @@ export function guardarResultado(usuarioId: string, fuente: Fuente, res: Resulta
     });
     if (esNueva) nuevas++;
   }
-  if (fuente === 'samai') actualizarMemoriales(usuarioId, res.radicado, res.actuaciones);
+  // Sin consulta no hay actuaciones: rehacer los memoriales con una lista vacía los borraría.
+  if (fuente === 'samai' && !res.omitida) actualizarMemoriales(usuarioId, res.radicado, res.actuaciones);
   return nuevas;
 }
 

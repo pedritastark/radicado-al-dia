@@ -49,6 +49,13 @@ export const config = {
     diasConDocumentos: 15,
   },
 
+  // SAMAI vía Croma cuesta 10 créditos por consulta. Con la CPNU directa activa, la CPNU (gratis) detecta los cambios
+  // y Croma se consulta solo cuando hace falta (src/domain/samai-ahorro.ts). SAMAI_AHORRO=false consulta todo siempre.
+  samai: {
+    ahorro: process.env.SAMAI_AHORRO !== 'false',
+    diasMaximoSinConsultar: Number(process.env.SAMAI_DIAS_MAXIMO ?? 7),
+  },
+
   // Página pública, sin API: consultas programadas y con pausa, nunca masivas.
   publicaciones: {
     portal: 'https://publicacionesprocesales.ramajudicial.gov.co/web/publicaciones-procesales/inicio',

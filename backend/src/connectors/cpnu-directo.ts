@@ -2,6 +2,7 @@ import { config } from '../config.js';
 import { db } from '../db/index.js';
 import { hoyBogota, sumarDias } from '../domain/fechas.js';
 import type { Proceso } from '../domain/tipos.js';
+import type { SenalCpnu } from '../domain/samai-ahorro.js';
 import type { Actuacion, ConectorNovedades, ResultadoConsulta } from './tipos.js';
 import { esperar } from './tipos.js';
 
@@ -179,4 +180,18 @@ export async function datosBasicos(radicado: string): Promise<DatosBasicosCpnu> 
     clase: limpio(detalle?.claseProceso ?? detalle?.tipoProceso),
     fechaRadicacion: dia(p.fechaProceso), ultimaActuacion: dia(p.fechaUltimaActuacion),
   };
+}
+
+// Detector de cambios para SAMAI: una sola petición (la búsqueda por radicado), por la misma fila con pausa.
+// La CPNU replica parte de lo contencioso; si no tiene el proceso, se dice 'no_esta' y Croma decide solo.
+export async function senalParaSamai(radicado: string): Promise<SenalCpnu> {
+  try {
+    const registros = lista(await get(`Procesos/Consulta/NumeroRadicacion?numero=${radicado}&SoloActivos=false&pagina=1`), 'procesos');
+    if (!registros.length) return { estado: 'no_esta' };
+    // Puede haber un registro por instancia: cuenta la actuación más reciente de todos.
+    const fechas = registros.map((r) => dia(r.fechaUltimaActuacion)).filter((f): f is string => Boolean(f)).sort();
+    return { estado: 'ok', ultima: fechas.at(-1) ?? null, reservado: registros.some((r) => r.esPrivado) };
+  } catch {
+    return { estado: 'fallo' };
+  }
 }
