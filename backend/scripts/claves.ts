@@ -61,11 +61,13 @@ if (probar) {
   console.log('\nPrueba en vivo (no genera texto ni envía correos)');
   if (c.ia && config.ia.openaiKey && !(config.ia.apiKey && config.ia.proveedor !== 'openai')) {
     try {
-      const r = await fetch(`https://api.openai.com/v1/models/${config.ia.openaiModelo}`, { headers: { authorization: `Bearer ${config.ia.openaiKey}` } });
-      if (r.ok) ok(`OpenAI aceptó la clave y el modelo ${config.ia.openaiModelo}`);
-      else if (r.status === 401) no('OpenAI rechazó la clave (401)');
-      else if (r.status === 404) no(`OpenAI no tiene el modelo ${config.ia.openaiModelo} para esta clave: cambia OPENAI_MODEL`);
-      else no(`OpenAI respondió ${r.status}`);
+      // La lista de la cuenta, no /models/{id}: ese responde 200 con modelos que luego no se pueden usar.
+      const r = await fetch('https://api.openai.com/v1/models', { headers: { authorization: `Bearer ${config.ia.openaiKey}` } });
+      const ids: string[] = r.ok ? ((await r.json()) as any).data.map((m: { id: string }) => m.id) : [];
+      if (r.status === 401) no('OpenAI rechazó la clave (401)');
+      else if (!r.ok) no(`OpenAI respondió ${r.status}`);
+      else if (ids.includes(config.ia.openaiModelo)) ok(`OpenAI aceptó la clave y la cuenta tiene el modelo ${config.ia.openaiModelo}`);
+      else no(`La cuenta de OpenAI no tiene el modelo ${config.ia.openaiModelo}: cambia OPENAI_MODEL (p. ej. ${ids.filter((i) => /^gpt-5\.\d+-mini$/.test(i)).at(-1) ?? 'uno de su lista'})`);
     } catch { no('Sin conexión con OpenAI'); }
   } else if (c.ia) {
     try { await new Anthropic({ apiKey: config.ia.apiKey }).models.retrieve('claude-opus-5-5'); ok('Anthropic aceptó la clave'); }

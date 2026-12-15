@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 // Solo OpenAI configurado: la app debe elegirlo sola. Sin red: fetch simulado.
 process.env.ANTHROPIC_API_KEY = '';
 process.env.OPENAI_API_KEY = 'sk-prueba';
-process.env.OPENAI_MODEL = 'gpt-5-mini';
+process.env.OPENAI_MODEL = 'gpt-5.4-mini';
 const { proveedorIa, iaDisponible, modeloIa, IaNoDisponible } = await import('./claude.js');
 
 const original = globalThis.fetch;
@@ -40,7 +40,7 @@ test('pide salida estructurada estricta, con el sistema primero y el historial e
   assert.equal(url, 'https://api.openai.com/v1/chat/completions');
   assert.equal((init.headers as Record<string, string>).authorization, 'Bearer sk-prueba');
   const cuerpo = JSON.parse(String(init.body));
-  assert.equal(cuerpo.model, 'gpt-5-mini');
+  assert.equal(cuerpo.model, 'gpt-5.4-mini');
   assert.equal(cuerpo.reasoning_effort, 'medium');
   assert.deepEqual(cuerpo.response_format.json_schema, { name: 'respuesta', strict: true, schema: pedido.esquema });
   assert.deepEqual(cuerpo.messages.map((m: { role: string }) => m.role), ['system', 'user', 'assistant', 'user']);

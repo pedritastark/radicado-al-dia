@@ -94,7 +94,7 @@ export const config = {
   ia: {
     apiKey: (process.env.ANTHROPIC_API_KEY ?? '').trim(),
     openaiKey: (process.env.OPENAI_API_KEY ?? '').trim(),
-    openaiModelo: (process.env.OPENAI_MODEL ?? '').trim() || 'gpt-5-mini',
+    openaiModelo: (process.env.OPENAI_MODEL ?? '').trim() || 'gpt-5.4-mini',
     proveedor: (process.env.IA_PROVEEDOR ?? '').trim().toLowerCase(),
     timeoutMs: 120_000,
     // Demo pública: preguntas al asistente por cuenta y por día (cada una cuesta). 0 = sin tope.
