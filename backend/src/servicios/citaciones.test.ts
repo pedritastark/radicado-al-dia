@@ -10,6 +10,7 @@ mkdirSync(carpeta, { recursive: true });
 const archivo = join(carpeta, `citaciones-${process.pid}.db`);
 process.env.DB_PATH = archivo;
 process.env.ANTHROPIC_API_KEY = '';
+process.env.OPENAI_API_KEY = ''; // sin ninguna clave: ni la de .env
 
 const { db, nuevoId, ahora } = await import('../db/index.js');
 const { modeloSimulado } = await import('../connectors/claude.js');

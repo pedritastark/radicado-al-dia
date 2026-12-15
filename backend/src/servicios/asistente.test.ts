@@ -8,6 +8,7 @@ import { join } from 'node:path';
 const carpeta = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'asistente-'));
 process.env.DB_PATH = join(carpeta, 'prueba.db');
 process.env.ANTHROPIC_API_KEY = '';
+process.env.OPENAI_API_KEY = ''; // sin ninguna clave: ni la de .env
 
 const { db, ahora } = await import('../db/index.js');
 const { modeloSimulado, IaNoDisponible, MENSAJE_IA_NO_DISPONIBLE } = await import('../connectors/claude.js');
