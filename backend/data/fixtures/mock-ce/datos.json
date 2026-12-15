@@ -3,15 +3,15 @@
   "correo": "abogada.demo@ejemplo.co",
   "procesos": [
     {
-      "radicado": "11001032400020260064300"
+      "radicado": "11001032400020269990100"
     },
     {
-      "radicado": "25000234100020220088401"
+      "radicado": "25000234100020229990501"
     }
   ],
   "actuaciones": [
     {
-      "radicado": "11001032400020260064300",
+      "radicado": "11001032400020269990100",
       "id": "mce-1",
       "fecha": "2026-12-11",
       "tipo": "Auto que admite la demanda",
@@ -20,7 +20,7 @@
   ],
   "solicitudes": [
     {
-      "radicado": "11001032400020260064300",
+      "radicado": "11001032400020269990100",
       "id": "sol-40311",
       "numero": "40311",
       "etapa": "en_revision",
@@ -34,7 +34,7 @@
   ],
   "audiencias": [
     {
-      "radicado": "11001032400020260064300",
+      "radicado": "11001032400020269990100",
       "id": "aud-1",
       "fechaHora": "2026-12-15T14:00:00-05:00",
       "tipo": "Audiencia de medida cautelar",

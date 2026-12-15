@@ -4,39 +4,39 @@
     "from": "despacho.prueba04@cendoj.ramajudicial.gov.co",
     "to": "abogada.demo@ejemplo.co",
     "date": "2026-12-02T09:14:00-05:00",
-    "subject": "Expediente compartido 11001310300420260012300",
-    "text": "El Juzgado 004 Civil del Circuito de Bogotá le comparte el expediente electrónico del proceso 11001-31-03-004-2026-00123-00.\nEnlace: https://sgde.ejemplo/compartido/a1b2c3\nClave temporal: X7K29QA\nDisponible hasta 15/12/2026"
+    "subject": "Expediente compartido 11001310300420269990200",
+    "text": "El Juzgado 004 Civil del Circuito de Bogotá le comparte el expediente electrónico del proceso 11001-31-03-004-2026-99902-00.\nEnlace: https://sgde.ejemplo/compartido/a1b2c3\nClave temporal: X7K29QA\nDisponible hasta 15/12/2026"
   },
   {
     "id": "m-002",
     "from": "despacho.prueba28@cendoj.ramajudicial.gov.co",
     "to": "abogada.demo@ejemplo.co",
     "date": "2026-11-26T11:02:00-05:00",
-    "subject": "Comparte expediente tutela 11001418902820260223100",
-    "text": "Se comparte el expediente de la acción de tutela 11001418902820260223100.\nEnlace: https://sgde.ejemplo/compartido/d4e5f6\nCódigo de acceso: 9Q2LM7\nVence 05/12/2026"
+    "subject": "Comparte expediente tutela 11001418902820269990400",
+    "text": "Se comparte el expediente de la acción de tutela 11001418902820269990400.\nEnlace: https://sgde.ejemplo/compartido/d4e5f6\nCódigo de acceso: 9Q2LM7\nVence 05/12/2026"
   },
   {
     "id": "m-003",
     "from": "notificaciones1siugj@deaj.ramajudicial.gov.co",
     "to": "abogada.demo@ejemplo.co",
     "date": "2026-12-11T16:40:00-05:00",
-    "subject": "Notificación de auto - proceso 11001310501520240026900",
-    "text": "Se le informa que en el proceso 11001310501520240026900 se registró una actuación. Ingrese a https://siugj.ramajudicial.gov.co/principalPortal/index.php"
+    "subject": "Notificación de auto - proceso 11001310501520249990300",
+    "text": "Se le informa que en el proceso 11001310501520249990300 se registró una actuación. Ingrese a https://siugj.ramajudicial.gov.co/principalPortal/index.php"
   },
   {
     "id": "m-004",
     "from": "samai@notificacionesrj.gov.co",
     "to": "abogada.demo@ejemplo.co",
     "date": "2026-11-18T10:30:00-05:00",
-    "subject": "NOTIFICA ACTUACION PROCESAL RAD 2022-00884-01",
-    "html": "<h1>NOTIFICA ACTUACION PROCESAL RAD 2022-00884-01</h1><p>NOTIFICACIÓN No. 900001</p><p>RADICACIÓN: 25000-23-41-000-2022-00884-01</p><p>Para los fines pertinentes me permito informarle que en el proceso de la referencia se dispuso Sentencia.</p><p>Para consultar y visualizar el expediente ingrese al siguiente link de SAMAI: <a href=\"https://samai.consejodeestado.gov.co/Vistas/Casos/list_procesos.aspx?guid=250002341000202200884011100103\">Proceso</a>. En caso de no visualizarlo, tenga en cuenta los pasos indicados en el siguiente video: <a href=\"https://www.consejodeestado.gov.co/manuales/manualsujetos/knowledge-base/ventanilla-virtual/#articleTOC_4\">Acceso virtual a Expediente</a>.</p><p>El medio dispuesto para la radicación de demandas, memoriales y solicitudes es la <a href=\"https://ventanillavirtual.consejodeestado.gov.co/\">URL Ventanilla de Atención Virtual</a>.</p><p>Valide los documentos en: <a href=\"https://samai.consejodeestado.gov.co/Vistas/documentos/evalidador\">URL Validador</a></p>"
+    "subject": "NOTIFICA ACTUACION PROCESAL RAD 2022-99905-01",
+    "html": "<h1>NOTIFICA ACTUACION PROCESAL RAD 2022-99905-01</h1><p>NOTIFICACIÓN No. 900001</p><p>RADICACIÓN: 25000-23-41-000-2022-99905-01</p><p>Para los fines pertinentes me permito informarle que en el proceso de la referencia se dispuso Sentencia.</p><p>Para consultar y visualizar el expediente ingrese al siguiente link de SAMAI: <a href=\"https://samai.consejodeestado.gov.co/Vistas/Casos/list_procesos.aspx?guid=250002341000202299905011100103\">Proceso</a>. En caso de no visualizarlo, tenga en cuenta los pasos indicados en el siguiente video: <a href=\"https://www.consejodeestado.gov.co/manuales/manualsujetos/knowledge-base/ventanilla-virtual/#articleTOC_4\">Acceso virtual a Expediente</a>.</p><p>El medio dispuesto para la radicación de demandas, memoriales y solicitudes es la <a href=\"https://ventanillavirtual.consejodeestado.gov.co/\">URL Ventanilla de Atención Virtual</a>.</p><p>Valide los documentos en: <a href=\"https://samai.consejodeestado.gov.co/Vistas/documentos/evalidador\">URL Validador</a></p>"
   },
   {
     "id": "m-005",
     "from": "despacho.prueba04@cendoj.ramajudicial.gov.co",
     "to": "abogada.demo@ejemplo.co",
     "date": "2026-12-10T15:20:00-05:00",
-    "subject": "Citación audiencia inicial proceso 11001310300420260012300",
+    "subject": "Citación audiencia inicial proceso 11001310300420269990200",
     "text": "Se cita a audiencia inicial que se realizará el 17/12/2026 a las 9:00 a. m. por medios virtuales. Enlace: https://teams.microsoft.com/l/meetup-join/ejemplo2"
   },
   {
@@ -45,7 +45,7 @@
     "to": "abogada.demo@ejemplo.co",
     "date": "2026-12-02T12:19:00-05:00",
     "subject": "Confirmación de recibo de memorial",
-    "text": "Su memorial con solicitud No. 40311 para el radicado 11001032400020260064300 fue recibido."
+    "text": "Su memorial con solicitud No. 40311 para el radicado 11001032400020269990100 fue recibido."
   },
   {
     "id": "m-007",
@@ -60,47 +60,47 @@
     "from": "despacho.prueba35@cendoj.ramajudicial.gov.co",
     "to": "abogada.demo@ejemplo.co",
     "date": "2026-12-09T10:05:00-05:00",
-    "subject": "Expediente compartido 76001400303520260110500",
-    "text": "El Juzgado 035 Civil Municipal de Cali le comparte el expediente electrónico del proceso 76001-40-03-035-2026-01105-00.\nEnlace: https://sgde.ejemplo/compartido/c35a10\nClave temporal: H4T8PZ2\nDisponible hasta 19/12/2026"
+    "subject": "Expediente compartido 76001400303520269991200",
+    "text": "El Juzgado 035 Civil Municipal de Cali le comparte el expediente electrónico del proceso 76001-40-03-035-2026-99912-00.\nEnlace: https://sgde.ejemplo/compartido/c35a10\nClave temporal: H4T8PZ2\nDisponible hasta 19/12/2026"
   },
   {
     "id": "m-102",
     "from": "despacho.prueba32@cendoj.ramajudicial.gov.co",
     "to": "abogada.demo@ejemplo.co",
     "date": "2026-12-01T14:22:00-05:00",
-    "subject": "Expediente compartido 76001400303220260098800",
-    "text": "Se comparte el expediente del proceso 76001400303220260098800.\nEnlace: https://sgde.ejemplo/compartido/c32b98\nCódigo de acceso: 7MW3KQ\nVence 14/12/2026"
+    "subject": "Expediente compartido 76001400303220269991100",
+    "text": "Se comparte el expediente del proceso 76001400303220269991100.\nEnlace: https://sgde.ejemplo/compartido/c32b98\nCódigo de acceso: 7MW3KQ\nVence 14/12/2026"
   },
   {
     "id": "m-103",
     "from": "despacho.prueba-ejec05@cendoj.ramajudicial.gov.co",
     "to": "abogada.demo@ejemplo.co",
     "date": "2026-11-20T08:47:00-05:00",
-    "subject": "Expediente compartido 76001400302620230041600",
-    "text": "El Juzgado 005 Civil Municipal de Ejecución de Sentencias de Cali le comparte el expediente del proceso 76001400302620230041600.\nEnlace: https://sgde.ejemplo/compartido/e05416\nClave temporal: Q9D2LX5\nVence 30/11/2026"
+    "subject": "Expediente compartido 76001400302620239990900",
+    "text": "El Juzgado 005 Civil Municipal de Ejecución de Sentencias de Cali le comparte el expediente del proceso 76001400302620239990900.\nEnlace: https://sgde.ejemplo/compartido/e05416\nClave temporal: Q9D2LX5\nVence 30/11/2026"
   },
   {
     "id": "m-104",
     "from": "despacho.prueba29@cendoj.ramajudicial.gov.co",
     "to": "abogada.demo@ejemplo.co",
     "date": "2026-12-11T11:30:00-05:00",
-    "subject": "Expediente compartido 76001400302920260143700",
-    "text": "Se comparte el expediente electrónico del proceso 76001-40-03-029-2026-01437-00.\nEnlace: https://sgde.ejemplo/compartido/c29437\nClave temporal: B6R1VN8"
+    "subject": "Expediente compartido 76001400302920269991000",
+    "text": "Se comparte el expediente electrónico del proceso 76001-40-03-029-2026-99910-00.\nEnlace: https://sgde.ejemplo/compartido/c29437\nClave temporal: B6R1VN8"
   },
   {
     "id": "m-105",
     "from": "despacho.prueba-pc04@cendoj.ramajudicial.gov.co",
     "to": "abogada.demo@ejemplo.co",
     "date": "2026-12-04T16:10:00-05:00",
-    "subject": "Comparte expediente 76001418900420260063100",
-    "text": "Se comparte el expediente del proceso 76001418900420260063100.\nEnlace: https://ramajudicialcol.sharepoint.com/:f:/g/personal/ejemplo-pc04\nClave temporal: N2C7WS4\nVence 18/12/2026"
+    "subject": "Comparte expediente 76001418900420269991300",
+    "text": "Se comparte el expediente del proceso 76001418900420269991300.\nEnlace: https://ramajudicialcol.sharepoint.com/:f:/g/personal/ejemplo-pc04\nClave temporal: N2C7WS4\nVence 18/12/2026"
   },
   {
     "id": "m-106",
     "from": "despacho.prueba35@cendoj.ramajudicial.gov.co",
     "to": "abogada.demo@ejemplo.co",
     "date": "2026-12-10T09:12:00-05:00",
-    "subject": "Citación audiencia inicial proceso 76001400303520260110500",
+    "subject": "Citación audiencia inicial proceso 76001400303520269991200",
     "text": "Se cita a audiencia inicial que se realizará el 18/12/2026 a las 10:00 a. m. por medios virtuales. Enlace: https://teams.microsoft.com/l/meetup-join/ejemplo3"
   },
   {
@@ -108,7 +108,7 @@
     "from": "despacho.prueba-adm01zip@cendoj.ramajudicial.gov.co",
     "to": "abogada.demo@ejemplo.co",
     "date": "2026-12-11T15:03:00-05:00",
-    "subject": "Citación audiencia de pruebas proceso 25899333300120260038700",
+    "subject": "Citación audiencia de pruebas proceso 25899333300120269990600",
     "text": "Se cita a audiencia de pruebas que se realizará el 21/12/2026 a las 8:30 a. m. por medios virtuales. Enlace: https://lifesize.com/ejemplo4"
   },
   {
@@ -117,14 +117,22 @@
     "to": "abogada.demo@ejemplo.co",
     "date": "2026-12-07T10:41:00-05:00",
     "subject": "Confirmación de recibo de memorial",
-    "text": "Su memorial con solicitud No. 51872 para el radicado 25899333300320260039000 fue recibido."
+    "text": "Su memorial con solicitud No. 51872 para el radicado 25899333300320269990800 fue recibido."
   },
   {
     "id": "m-109",
     "from": "notificaciones.prueba@consejodeestado.gov.co",
     "to": "abogada.demo@ejemplo.co",
     "date": "2026-12-11T17:25:00-05:00",
-    "subject": "Notificación de auto 25899333300220260034600",
-    "text": "Se notifica auto de fecha 11/12/2026 en el proceso 25899333300220260034600. Consulte en https://samai.consejodeestado.gov.co/"
+    "subject": "Notificación de auto 25899333300220269990700",
+    "text": "Se notifica auto de fecha 11/12/2026 en el proceso 25899333300220269990700. Consulte en https://samai.consejodeestado.gov.co/"
+  },
+  {
+    "id": "m-110",
+    "from": "despacho.prueba04@cendoj.ramajudicial.gov.co",
+    "to": "abogada.demo@ejemplo.co",
+    "date": "2026-12-14T10:40:00-05:00",
+    "subject": "Requerimiento proceso 11001310300420269990200",
+    "text": "Cordial saludo. Por instrucción del titular del despacho y en cumplimiento de lo ordenado en auto del 11 de diciembre de 2026 dentro del proceso verbal 11001310300420269990200, se le requiere para que aporte el dictamen pericial anunciado con la demanda. Así mismo, se informa que en el mismo auto se fijó el 22 de enero de 2027 a las 2:30 p. m. para llevar a cabo la audiencia de instrucción y juzgamiento, que se realizará de forma presencial en la Sala 3 del piso 10 del Edificio Hernando Morales. Favor acusar recibo de esta comunicación. Secretaría - Juzgado 004 Civil del Circuito de Bogotá (correo de ejemplo de la demo)."
   }
 ]

@@ -32,7 +32,11 @@ export function sembrarCuenta(usuarioId: string) {
       SELECT usuario_id, radicado, fuente, ?, estado, detalle, ? FROM cobertura
       WHERE usuario_id = ? AND dia = (SELECT MAX(dia) FROM cobertura WHERE usuario_id = ?) AND dia < ?`)
       .run(hoy, new Date().toISOString(), usuarioId, usuarioId, hoy);
-    for (const t of ['eventos', 'accesos', 'solicitudes', 'audiencias', 'tareas']) copiar(t, true);
+    for (const t of ['eventos', 'accesos', 'solicitudes', 'audiencias', 'tareas', 'propuestas_audiencia']) copiar(t, true);
+    // Lo que la IA ya leyó en la semilla: los correos con su borrador y las lecturas hechas (para no volver a pagarlas).
+    // Se refieren al mensaje por su id (m-…), no a la fila, así que se copian tal cual.
+    copiar('mensajes_correo', false);
+    copiar('lecturas_ia', false);
     // La última revisión de la semilla, para que la pantalla de Revisión no quede vacía.
     const c = db.prepare("SELECT * FROM corridas WHERE usuario_id = ? AND estado = 'terminada' AND modo != 'agregar' ORDER BY inicio DESC LIMIT 1").get(origen) as any;
     if (c) {

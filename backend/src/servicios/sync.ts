@@ -97,7 +97,8 @@ export async function ejecutarCorrida(usuarioId: string, modo = 'completa', solo
     // Las fuentes son servidores distintos: CPNU y SAMAI se consultan al mismo tiempo. Publicaciones va después
     // de la CPNU porque usa lo que ella confirma (despacho y reserva). Cada portal sigue recibiendo una consulta a la vez.
     const solo = soloRadicado === undefined ? null : new Set([soloRadicado].flat());
-    const misProcesos = () => procesosDe(usuarioId).filter((p) => !solo || solo.has(p.radicado));
+    // Los procesos de ejemplo de la demo no existen en las fuentes: no se consultan ni cuentan en la revisión.
+    const misProcesos = () => procesosDe(usuarioId).filter((p) => !p.origenes.includes('ejemplo') && (!solo || solo.has(p.radicado)));
     let procesos = misProcesos();
     res.procesos = procesos.length;
     res.segundos = {};

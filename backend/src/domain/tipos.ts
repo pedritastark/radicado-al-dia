@@ -2,7 +2,8 @@
 
 export type Fuente = 'cpnu' | 'samai' | 'siugj' | 'correo' | 'mock_ce' | 'publicaciones' | 'manual';
 export type Jurisdiccion = 'ordinaria' | 'contencioso' | 'laboral_siugj';
-export type OrigenProceso = 'correo' | 'mock_ce' | 'samai_nombre' | 'manual';
+// ejemplo: proceso ficticio de la demo (radicado que no existe). Nunca se consulta en las fuentes oficiales.
+export type OrigenProceso = 'correo' | 'mock_ce' | 'samai_nombre' | 'manual' | 'ejemplo';
 
 export type CategoriaEvento =
   | 'providencia'
